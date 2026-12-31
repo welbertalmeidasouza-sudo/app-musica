@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.com.welbert.appmusica">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application android:label="App Música" android:icon="@mipmap/icone" android:theme="@style/App" android:allowBackup="true">
+    <!-- Trocado pelo gerar.ps1: muda quando a parte Android muda, e aí a atualização pede o arquivo. -->
+    <meta-data android:name="nativo" android:value="NATIVO" />
+    <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="sensorLandscape"
+      android:windowSoftInputMode="adjustResize" android:launchMode="singleTask"
+      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale|navigation">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

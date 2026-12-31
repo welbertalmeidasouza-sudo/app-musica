@@ -1,0 +1,11 @@
+{
+  "name": "App Música",
+  "short_name": "App Música",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#101214",
+  "theme_color": "#101214",
+  "icons": [{ "src": "icone.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

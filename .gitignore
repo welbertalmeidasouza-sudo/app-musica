@@ -1,0 +1,10 @@
+# Chave que assina o app: nunca publicar
+*.jks
+# Backups com as músicas
+app-musica-*.json
+.claude/
+desktop.ini
+# Fotos de tela soltas na pasta
+*.jpg
+*.jpeg
+*.png

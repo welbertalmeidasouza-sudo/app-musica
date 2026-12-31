@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "App Música - Importador",
+  "version": "1.2",
+  "description": "Abre no App Música a cifra que você tocou nos sites de cifra.",
+  "background": { "service_worker": "fundo.js" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.cifraclub.com.br/*",
+        "https://*.cifras.com.br/*",
+        "https://*.ultimate-guitar.com/*",
+        "https://*.bananacifras.com/*",
+        "https://*.palcomp3.com.br/*"
+      ],
+      "js": ["site.js"],
+      "run_at": "document_start"
+    },
+    { "matches": ["http://localhost:8123/*"], "js": ["app.js"], "run_at": "document_start" }
+  ]
+}

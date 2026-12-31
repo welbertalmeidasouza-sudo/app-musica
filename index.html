@@ -1,0 +1,1120 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101214">
+<title>App Música</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone.svg">
+<style>
+:root{color-scheme:dark;--fundo:light-dark(#fbfaf7,#101214);--caixa:light-dark(#edebe5,#1b1e21);--linha:light-dark(#8f8b82,#4a5056);--texto:light-dark(#16181a,#f2f2f0);--fraco:light-dark(#575c61,#a9b0b6);--cor:#ffb547;--azul:#7cc4ff;--foco:light-dark(#0b62a8,#7cc4ff);--perigo:light-dark(#a3271a,#ff9a8f);--nota:light-dark(#ffe9c2,#2b2415);--notaTexto:light-dark(#5c3b00,#ffd08a);--acorde:light-dark(#9a4d00,#ffb547)}
+:root[data-tema=claro]{color-scheme:light}
+:root[data-acorde=amarelo]{--acorde:light-dark(#786000,#ffe94a)}
+:root[data-acorde=verde]{--acorde:light-dark(#176b2c,#7ee08a)}
+:root[data-acorde=azul]{--acorde:light-dark(#0b5cad,#7cc4ff)}
+:root[data-acorde=rosa]{--acorde:light-dark(#a81560,#ff9ccb)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--fundo);color:var(--texto);font:16px system-ui,sans-serif}
+h1{margin:0;font-size:28px}h2{margin:0;font-size:18px;color:var(--fraco)}
+button,.botao{min-height:48px;padding:0 20px;border-radius:10px;border:1px solid var(--linha);background:transparent;color:var(--texto);font:inherit;cursor:pointer;touch-action:manipulation}
+.botao{display:inline-flex;align-items:center;text-decoration:none}
+button.forte{background:var(--cor);border-color:var(--cor);color:#141414;font-weight:700}
+button.azul{background:var(--azul);border-color:var(--azul);color:#0d1a26;font-weight:700}
+button.perigo{color:var(--perigo);border-color:var(--perigo)}
+:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+input,textarea{width:100%;padding:12px 16px;border-radius:10px;border:1px solid var(--linha);background:var(--caixa);color:var(--texto);font:inherit;font-size:18px}
+input[type=checkbox]{width:26px;height:26px;padding:0;accent-color:var(--cor)}
+label{color:var(--fraco);font-size:14px}
+.fileira{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.cresce{flex:1;min-width:0}
+.fraco{color:var(--fraco);font-size:15px}
+
+#lista{padding:24px 36px;display:flex;flex-direction:column;gap:16px}
+#busca{height:62px;font-size:24px;border:2px solid var(--cor);border-radius:14px;margin-top:6px}
+#grupos button{border-radius:24px}
+.colunas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.coluna{display:flex;flex-direction:column;gap:10px}
+.item{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:12px 18px;border:1px solid transparent;border-radius:12px;background:var(--caixa);text-align:left}
+.item b{display:block;font-size:20px;overflow-wrap:anywhere}
+.item .tom{font-size:20px;font-weight:700;color:var(--acorde)}
+.item .verso{display:block;font-size:15px;font-style:italic}
+.item[aria-pressed=true]{border-color:var(--foco);box-shadow:inset 0 0 0 2px var(--foco)}
+.site{background:transparent;border-color:var(--linha)}
+.site .abrir{border:0;padding:0;text-align:left}
+.comAlca{display:flex;gap:8px}.comAlca .item{flex:1;min-width:0}
+.alca{padding:0;width:52px;font-size:24px;touch-action:none;cursor:grab}
+.arrastando{opacity:.6}
+.faixa{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 18px;border-radius:12px;background:var(--nota);color:var(--notaTexto)}
+.faixa button{color:inherit;border-color:currentColor}
+
+#cifra{display:flex;height:100vh;height:100dvh}
+#folha{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px;padding:20px 0 0 32px}
+#nota{padding:12px 18px;border-radius:10px;background:var(--nota);color:var(--notaTexto);font-size:18px;white-space:pre-wrap;margin-right:24px}
+#texto{flex:1;min-height:0;overflow-x:hidden;overflow-y:scroll;padding-right:24px;font-family:ui-monospace,"Roboto Mono",monospace}
+#texto.sobra{padding-bottom:40vh}
+#texto .l{white-space:pre;height:var(--alturaLinha)}
+#texto .ac{color:var(--acorde);font-weight:700}
+#texto .acorde{cursor:pointer}
+.pagina{display:grid;gap:32px}
+.pagina>div{min-width:0;overflow:hidden}
+#painel{width:216px;padding:14px 16px;background:var(--caixa);display:flex;flex-direction:column;gap:8px;text-align:center;overflow:auto}
+#painel button{padding:0 6px;flex-shrink:0}
+#painel .par{display:flex;gap:8px;align-items:center}
+#painel .par>*{flex:1;min-width:0}
+#painel .grande{height:80px;font-size:40px;border-radius:14px}
+#tomAtual{font-size:44px;line-height:1;font-weight:800}
+.desenhos{display:flex;flex-wrap:wrap;gap:20px;justify-content:center}
+.desenhos svg{width:120px;color:var(--texto)}
+
+#edicao{max-width:1100px;margin:auto;padding:24px 36px;display:flex;flex-direction:column;gap:14px}
+#edicao textarea{font-family:ui-monospace,"Roboto Mono",monospace;font-size:16px;white-space:pre;overflow-x:auto;min-height:50vh}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--fraco)}
+summary::before{content:'▸';margin-right:8px}details[open]>summary::before{content:'▾'}
+dialog{width:min(620px,92vw);border:1px solid var(--linha);border-radius:16px;background:var(--fundo);color:var(--texto);padding:24px}
+dialog::backdrop{background:#000a}
+dialog form{display:flex;flex-direction:column;gap:14px}
+.marcar{display:flex;align-items:center;gap:14px;min-height:48px;font-size:18px;color:var(--texto)}
+@media(max-width:760px){.colunas{grid-template-columns:1fr}#lista,#edicao{padding:16px}#folha{padding-left:16px}#painel{width:150px;padding:12px 8px}}
+</style>
+</head>
+<body>
+
+<main id="lista" hidden>
+  <div class="fileira">
+    <h1 class="cresce">App Música</h1>
+    <button id="abrirLink">Importar por link</button>
+    <button id="selecionar">Selecionar</button>
+    <button id="abrirBackup">Backup</button>
+    <button id="abrirAparencia">Aparência</button>
+    <button id="abrirLixeira"></button>
+    <button id="abrirVersao" hidden>Atualização</button>
+  </div>
+  <div>
+    <label for="busca">Buscar por música, artista ou trecho</label>
+    <input id="busca" type="search" autocomplete="off">
+  </div>
+  <div id="lembrete" class="faixa" hidden></div>
+  <div id="grupos" class="fileira"></div>
+  <div id="barra" class="faixa" hidden></div>
+  <div class="colunas">
+    <section class="coluna">
+      <h2 id="tituloLista"></h2>
+      <div id="resultados" class="coluna" aria-live="polite"></div>
+    </section>
+    <section class="coluna">
+      <div id="blocoRecentes" class="coluna"><h2>Últimas abertas</h2><div id="recentes" class="coluna"></div></div>
+      <div id="blocoSites" class="coluna"><h2>Nos sites (com internet)</h2><div id="sites" class="coluna" aria-live="polite"></div></div>
+    </section>
+  </div>
+</main>
+
+<main id="cifra" hidden>
+  <div id="folha">
+    <div class="fileira">
+      <button id="voltar">Voltar</button>
+      <div class="cresce"><h1 id="cTitulo"></h1><div id="cArtista" class="fraco"></div></div>
+    </div>
+    <div id="nota"></div>
+    <div id="texto" tabindex="0"></div>
+  </div>
+  <div id="painel">
+    <div class="fraco">Tom</div>
+    <div id="tomAtual" aria-live="polite"></div>
+    <button id="original" style="min-height:36px"></button>
+    <div class="par">
+      <button id="descer" class="forte grande" aria-label="Descer o tom">−</button>
+      <button id="subir" class="forte grande" aria-label="Subir o tom">+</button>
+    </div>
+    <div class="fraco">Capotraste</div>
+    <div class="par">
+      <button id="capoMenos" aria-label="Capotraste uma casa abaixo">−</button>
+      <b id="capoAtual" aria-live="polite"></b>
+      <button id="capoMais" aria-label="Capotraste uma casa acima">+</button>
+    </div>
+    <div class="fraco">Letra</div>
+    <div class="par">
+      <button id="menor" aria-label="Diminuir a letra">A−</button>
+      <button id="maior" aria-label="Aumentar a letra">A+</button>
+    </div>
+    <div class="par">
+      <button id="caber">Ajustar</button>
+      <button id="colunas"></button>
+    </div>
+    <div class="fraco">Rolagem</div>
+    <div class="par">
+      <button id="velMenos" aria-label="Rolar mais devagar">−</button>
+      <button id="rolar"></button>
+      <button id="velMais" aria-label="Rolar mais rápido">+</button>
+    </div>
+    <div class="cresce"></div>
+    <button id="importar" class="azul" style="min-height:64px;font-size:20px">Importar</button>
+    <button id="proxima" class="forte" style="min-height:60px"></button>
+    <div class="par" id="acoes">
+      <button id="abrirGrupos">Grupos</button>
+      <button id="editar">Editar</button>
+    </div>
+  </div>
+</main>
+
+<main id="edicao" hidden>
+  <h1>Editar música</h1>
+  <div class="fileira">
+    <div class="cresce"><label for="eTitulo">Música</label><input id="eTitulo"></div>
+    <div class="cresce"><label for="eArtista">Artista</label><input id="eArtista"></div>
+    <div style="width:110px"><label for="eTom">Tom</label><input id="eTom" placeholder="Ex.: Em"></div>
+  </div>
+  <div><label for="eNota">Anotação (aparece no topo da cifra)</label><input id="eNota" placeholder="Ex.: capotraste na 2ª casa, começa só voz"></div>
+  <div><label for="eTexto" id="rTexto">Cifra e letra</label><textarea id="eTexto" spellcheck="false"></textarea></div>
+  <div class="fileira">
+    <button id="salvar" class="forte">Salvar</button>
+    <button id="cancelar">Cancelar</button>
+    <span class="cresce"></span>
+    <button id="excluir" class="perigo">Excluir música</button>
+  </div>
+</main>
+
+<dialog id="dGrupos"><form method="dialog">
+  <h1>Grupos desta música</h1>
+  <div id="marcas"></div>
+  <div class="fileira"><button type="button" id="novoGrupoMusica">+ Novo grupo</button><span class="cresce"></span><button class="forte">Pronto</button></div>
+</form></dialog>
+
+<dialog id="dEscolher"><form method="dialog">
+  <h1>Pôr em qual grupo?</h1>
+  <div id="escolhas" class="fileira"></div>
+  <div class="fileira"><span class="cresce"></span><button>Fechar</button></div>
+</form></dialog>
+
+<dialog id="dAcorde"><form method="dialog">
+  <h1 id="nomeAcorde"></h1>
+  <div id="desenhos" class="desenhos"></div>
+  <div class="fileira"><span class="cresce"></span><button class="forte">Fechar</button></div>
+</form></dialog>
+
+<dialog id="dAparencia"><form method="dialog">
+  <h1>Aparência</h1>
+  <h2>Fundo</h2><div id="temas" class="fileira"></div>
+  <h2>Cor dos acordes</h2><div id="cores" class="fileira"></div>
+  <div class="fileira"><span class="cresce"></span><button class="forte">Pronto</button></div>
+</form></dialog>
+
+<dialog id="dLixeira"><form method="dialog">
+  <h1>Lixeira</h1>
+  <p class="fraco" style="margin:0">As músicas somem de vez 30 dias depois de excluídas.</p>
+  <div id="excluidas" class="coluna"></div>
+  <div class="fileira"><span class="cresce"></span><button class="forte">Fechar</button></div>
+</form></dialog>
+
+<dialog id="dBackup"><form method="dialog">
+  <h1>Backup</h1>
+  <div class="fileira"><button type="button" id="exportar">Exportar base</button><button type="button" id="importarBase">Importar base</button></div>
+  <input id="arquivo" type="file" accept=".json,application/json" hidden>
+  <h2>Backup automático</h2>
+  <p id="estadoPasta" style="margin:0"></p>
+  <div class="fileira"><button type="button" id="escolherPasta">Escolher pasta</button><button type="button" id="desligarPasta">Desligar</button><span class="cresce"></span><button class="forte">Fechar</button></div>
+</form></dialog>
+
+<dialog id="dVersao"><form method="dialog">
+  <h1>Atualização</h1>
+  <p id="estadoVersao" style="margin:0" role="status"></p>
+  <div class="fileira"><button type="button" class="azul" id="procurarVersao">Procurar atualização</button><button type="button" class="azul" id="usarVersao">Usar a versão nova</button><button type="button" id="voltarVersao">Voltar à versão anterior</button><span class="cresce"></span><button class="forte">Fechar</button></div>
+</form></dialog>
+
+<dialog id="dLink"><form method="dialog">
+  <h1>Importar por link</h1>
+  <div><label for="link">Link da cifra</label><input id="link" type="url" placeholder="https://www.cifraclub.com.br/..."></div>
+  <div class="fileira"><span class="cresce"></span><button type="button" id="fecharLink">Fechar</button><button class="azul" id="irLink">Abrir cifra</button></div>
+</form></dialog>
+
+<dialog id="dExtensao"><form method="dialog">
+  <h1>Falta instalar ou atualizar o importador</h1>
+  <p style="margin:0"><b>Já instalou?</b> Em <b>chrome://extensions</b>, clique no botão de recarregar do App Música - Importador e recarregue esta página.</p>
+  <p style="margin:0"><b>Ainda não?</b> É só uma vez, neste navegador:</p>
+  <ol style="margin:0;line-height:1.7">
+    <li>Abra uma aba nova e digite <b>chrome://extensions</b> (no Edge, <b>edge://extensions</b>).</li>
+    <li>Ligue o <b>Modo do desenvolvedor</b>.</li>
+    <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta <b>importador</b>, dentro da pasta do App Música.</li>
+    <li>Volte aqui e recarregue a página.</li>
+  </ol>
+  <div class="fileira"><span class="cresce"></span><button class="forte">Entendi</button></div>
+</form></dialog>
+
+<script src="musica.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...filhos) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...filhos);
+  return e;
+};
+
+/* ---------- banco no tablet ---------- */
+const DIA = 86400000;
+let banco, musicas = new Map(), lixeira = new Map(), grupos = [], ordem = {}, pasta = null, indices = new Map();
+const canal = new BroadcastChannel('app-musica');
+
+const pedir = req => new Promise((ok, falha) => { req.onsuccess = () => ok(req.result); req.onerror = () => falha(req.error); });
+
+async function abrirBanco() {
+  const req = indexedDB.open('app-musica', 1);
+  req.onupgradeneeded = () => {
+    req.result.createObjectStore('musicas', { keyPath: 'id' });
+    req.result.createObjectStore('ajustes');
+  };
+  banco = await pedir(req);
+  navigator.storage?.persist?.();
+  await carregar();
+  const vencidas = [...lixeira.values()].filter(m => Date.now() - m.excluida > 30 * DIA);
+  if (vencidas.length) {
+    vencidas.forEach(m => lixeira.delete(m.id));
+    await gravar(s => vencidas.forEach(m => s.delete(m.id)));
+  }
+}
+
+async function carregar() {
+  const t = banco.transaction(['musicas', 'ajustes']);
+  const a = t.objectStore('ajustes');
+  const [todas, g, o, p] = await Promise.all([pedir(t.objectStore('musicas').getAll()), pedir(a.get('grupos')), pedir(a.get('ordem')), pedir(a.get('pasta'))]);
+  musicas = new Map(todas.filter(m => !m.excluida).map(m => [m.id, m]));
+  lixeira = new Map(todas.filter(m => m.excluida).map(m => [m.id, m]));
+  grupos = g || []; ordem = o || {}; pasta = p ? window.reabrirPasta?.(p) ?? p : null; // reabrirPasta: só no app Android
+  indices.clear();
+}
+
+// Toda gravação passa aqui; se falhar, o usuário fica sabendo.
+function gravar(fazer) {
+  return new Promise((ok, falha) => {
+    const t = banco.transaction(['musicas', 'ajustes'], 'readwrite');
+    fazer(t.objectStore('musicas'), t.objectStore('ajustes'));
+    t.oncomplete = () => { canal.postMessage('mudou'); agendarBackup(); ok(); };
+    t.onerror = t.onabort = () => { alert('Não consegui salvar no tablet: ' + (t.error?.message || 'erro')); falha(t.error); };
+  });
+}
+const salvarMusica = m => { musicas.set(m.id, m); indices.delete(m.id); return gravar(s => s.put(m)); };
+const salvarGrupos = () => gravar((_, a) => { a.put(grupos, 'grupos'); a.put(ordem, 'ordem'); });
+
+canal.onmessage = async () => { await carregar(); if (!$('lista').hidden) desenharLista(); };
+
+/* ---------- navegação ---------- */
+let atual = null, rascunho = null, original = '', filtro = null, trava = null;
+
+function mostrar(tela) {
+  pararRolagem();
+  for (const t of ['lista', 'cifra', 'edicao']) $(t).hidden = t !== tela;
+  manterTelaLigada();
+}
+
+async function navegar() {
+  if (!$('edicao').hidden && rascunho && lerFormulario() !== original && confirm('Salvar as alterações da música?')) {
+    if (!await salvarEdicao(false)) return;
+  }
+  rascunho = null;
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  const [acao, valor = ''] = [location.hash.slice(1).split('=')[0], location.hash.split('=').slice(1).join('=')];
+  if (acao === 'importar') {
+    history.replaceState(null, '', '#previa');
+    return receberImportacao(valor);
+  }
+  atual = musicas.get(valor);
+  if (acao === 'musica' && atual) return abrirCifra();
+  if (acao === 'editar' && atual) return abrirEdicao({ ...atual, texto: textoNaTela(atual), tom: nomeDoTom(atual.tom, atual.passos) });
+  atual = null;
+  mostrar('lista');
+  desenharLista();
+}
+addEventListener('hashchange', navegar);
+// trocar: a edição sai do histórico, senão o "voltar" do Android cairia nela de novo.
+const irPara = (hash, trocar) => { if (location.hash === hash) navegar(); else if (trocar) location.replace(hash); else location.hash = hash; };
+
+async function manterTelaLigada() {
+  const precisa = !$('cifra').hidden && document.visibilityState === 'visible';
+  if (precisa && !trava) {
+    try {
+      trava = await navigator.wakeLock.request('screen');
+      trava.addEventListener('release', () => { trava = null; });
+      if ($('cifra').hidden) trava.release();
+    } catch { trava = null; }
+  } else if (!precisa && trava) trava.release();
+}
+document.addEventListener('visibilitychange', manterTelaLigada);
+
+/* ---------- lista e busca ---------- */
+const indiceDe = m => { if (!indices.has(m.id)) indices.set(m.id, indexar(m)); return indices.get(m.id); };
+
+let fila = [], selecao = null;
+
+const itemMusica = (m, busca = '') => {
+  const verso = trecho(m, busca);
+  const b = el('button', { className: 'item' },
+    el('span', { className: 'cresce' }, el('b', { textContent: m.titulo }),
+      el('span', { className: 'fraco', textContent: [m.artista, ...m.grupos].filter(Boolean).join(' · ') }),
+      ...(verso ? [el('span', { className: 'verso', textContent: '“' + verso + '”' })] : [])),
+    el('span', { className: 'tom', textContent: nomeDoTom(m.tom, m.passos) }));
+  if (selecao) b.setAttribute('aria-pressed', selecao.has(m.id));
+  b.onclick = () => {
+    if (selecao) { if (!selecao.delete(m.id)) selecao.add(m.id); return desenharLista(); }
+    fila = filtro ? doGrupo(filtro).map(x => x.id) : [];
+    irPara('#musica=' + m.id);
+  };
+  return b;
+};
+
+const porTitulo = (a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR');
+function doGrupo(g) {
+  const lugar = new Map((ordem[g] || []).map((id, i) => [id, i]));
+  return [...musicas.values()].filter(m => m.grupos.includes(g))
+    .sort((a, b) => (lugar.get(a.id) ?? 1e9) - (lugar.get(b.id) ?? 1e9) || porTitulo(a, b));
+}
+
+// Alça de arrastar; no teclado, setas pra cima e pra baixo.
+function comAlca(m, i) {
+  const alca = el('button', { className: 'alca', textContent: '≡' });
+  alca.setAttribute('aria-label', `Mover ${m.titulo}, posição ${i + 1}`);
+  const linha = el('div', { className: 'comAlca' }, alca, itemMusica(m));
+  linha.dataset.id = m.id;
+  const guardar = () => { ordem[filtro] = [...$('resultados').children].map(x => x.dataset.id); return salvarGrupos(); };
+  alca.onpointerdown = e => { alca.setPointerCapture(e.pointerId); linha.classList.add('arrastando'); };
+  alca.onpointermove = e => {
+    if (!linha.classList.contains('arrastando')) return;
+    const antes = linha.previousElementSibling, depois = linha.nextElementSibling;
+    const meio = x => { const q = x.getBoundingClientRect(); return q.top + q.height / 2; };
+    if (antes && e.clientY < meio(antes)) antes.before(linha);
+    else if (depois && e.clientY > meio(depois)) depois.after(linha);
+    else return;
+    if (!alca.hasPointerCapture(e.pointerId)) alca.setPointerCapture(e.pointerId);
+  };
+  alca.onpointerup = alca.onpointercancel = () => { linha.classList.remove('arrastando'); guardar(); };
+  alca.onkeydown = e => {
+    const vizinha = e.key === 'ArrowUp' ? linha.previousElementSibling : e.key === 'ArrowDown' ? linha.nextElementSibling : null;
+    if (!vizinha) return;
+    e.preventDefault();
+    if (e.key === 'ArrowUp') vizinha.before(linha); else vizinha.after(linha);
+    alca.focus();
+    guardar();
+  };
+  return linha;
+}
+
+function desenharLista() {
+  if (filtro && !grupos.includes(filtro)) filtro = null;
+  const botoes = [null, ...grupos].map(g => {
+    const b = el('button', { textContent: g ?? 'Todas', className: g === filtro ? 'forte' : '' });
+    b.setAttribute('aria-pressed', g === filtro);
+    b.onclick = () => { filtro = g; desenharLista(); };
+    return b;
+  });
+  const novo = el('button', { textContent: '+ Novo grupo', onclick: () => { if (criarGrupo()) desenharLista(); } });
+  $('grupos').replaceChildren(...botoes, novo);
+  if (filtro) $('grupos').append(el('button', { textContent: 'Excluir grupo', className: 'perigo', onclick: excluirGrupo }));
+
+  const busca = $('busca').value.trim();
+  const base = filtro ? doGrupo(filtro) : [...musicas.values()].sort(porTitulo);
+  const achadas = busca
+    ? base.map(m => ({ m, p: pontuar(indiceDe(m), busca) })).filter(x => x.p).sort((a, b) => b.p - a.p).map(x => x.m)
+    : base;
+  const ordenavel = filtro && !busca && !selecao;
+  $('tituloLista').textContent = `No tablet (${achadas.length})` + (ordenavel && achadas.length > 1 ? ' · arraste ≡ para ordenar' : '');
+  $('resultados').replaceChildren(...achadas.map((m, i) => ordenavel ? comAlca(m, i) : itemMusica(m, busca)));
+  if (!achadas.length) $('resultados').append(el('p', { className: 'fraco', textContent: musicas.size ? 'Nenhuma música encontrada no tablet.' : 'Nenhuma música ainda. Busque pelo nome ou importe por link.' }));
+
+  const recentes = [...musicas.values()].filter(m => m.aberta).sort((a, b) => b.aberta - a.aberta).slice(0, 6);
+  $('blocoRecentes').hidden = !!busca || !!selecao || !recentes.length;
+  $('recentes').replaceChildren(...recentes.map(m => itemMusica(m)));
+  $('blocoSites').hidden = !busca || !!selecao;
+  $('abrirLixeira').textContent = `Lixeira (${lixeira.size})`;
+  $('selecionar').hidden = !musicas.size;
+  desenharBarra();
+  desenharLembrete();
+}
+
+/* ---------- várias músicas de uma vez ---------- */
+$('selecionar').onclick = () => { selecao = selecao ? null : new Set(); desenharLista(); };
+function desenharBarra() {
+  $('barra').hidden = !selecao;
+  $('selecionar').textContent = selecao ? 'Cancelar seleção' : 'Selecionar';
+  if (!selecao) return;
+  const nada = !selecao.size;
+  $('barra').replaceChildren(
+    el('b', { className: 'cresce', textContent: nada ? 'Toque nas músicas que quer marcar.' : `${selecao.size} marcada(s)` }),
+    el('button', { textContent: 'Pôr em um grupo', disabled: nada, onclick: escolherGrupo }),
+    ...(filtro ? [el('button', { textContent: `Tirar de "${filtro}"`, disabled: nada, onclick: () => mudarGrupo(filtro, false) }) ] : []));
+}
+function escolherGrupo() {
+  const novo = el('button', { type: 'button', textContent: '+ Novo grupo', onclick: () => { const g = criarGrupo(); if (g) mudarGrupo(g, true); } });
+  $('escolhas').replaceChildren(...grupos.map(g => el('button', { type: 'button', textContent: g, onclick: () => mudarGrupo(g, true) })), novo);
+  $('dEscolher').showModal();
+}
+async function mudarGrupo(g, por) {
+  $('dEscolher').close();
+  const mudadas = [...selecao].map(id => musicas.get(id)).filter(m => m && m.grupos.includes(g) !== por)
+    .map(m => ({ ...m, grupos: por ? [...m.grupos, g] : m.grupos.filter(x => x !== g) }));
+  mudadas.forEach(m => musicas.set(m.id, m));
+  selecao = null;
+  desenharLista();
+  await gravar(s => mudadas.forEach(m => s.put(m)));
+}
+
+let espera, pedido = 0;
+$('busca').oninput = () => {
+  sessionStorage.busca = $('busca').value;
+  desenharLista();
+  clearTimeout(espera);
+  pedido++;
+  vigia?.disconnect();
+  $('sites').replaceChildren();
+  if ($('busca').value.trim().length >= 3) espera = setTimeout(buscarNosSites, 600);
+};
+
+/* ---------- sites ---------- */
+const SITES = [
+  ['Cifra Club', q => 'https://www.cifraclub.com.br/?q=' + q],
+  ['Cifras.com.br', q => 'https://www.cifras.com.br/busca?q=' + q],
+  ['Ultimate Guitar', q => 'https://www.ultimate-guitar.com/search.php?search_type=title&value=' + q],
+  ['Banana Cifras', q => 'https://www.bananacifras.com/search?q=' + q],
+  ['Palco MP3', q => 'https://www.palcomp3.com.br/?q=' + q],
+];
+// O site abre nesta mesma aba; a extensão (pasta importador) traz a cifra de volta.
+function abrirSite(url) {
+  if (!document.documentElement.dataset.importador) return $('dExtensao').showModal();
+  location.href = url;
+}
+// Pede à extensão pra ler a cifra em segundo plano, sem sair desta tela.
+let pedidos = 0;
+function pedirCifra(url) {
+  return new Promise((ok, falha) => {
+    const pedido = ++pedidos;
+    const prazo = setTimeout(() => responder({ erro: 'O importador não respondeu. Recarregue a página e tente de novo.' }), window.AppNativo ? 300000 : 35000); // no Android os pedidos esperam em fila
+    const responder = ({ cifra, erro }) => { clearTimeout(prazo); removeEventListener('message', ouvir); cifra ? ok(cifra) : falha(new Error(erro)); };
+    const ouvir = e => { if (e.source === window && e.data?.tipo === 'importada' && e.data.pedido === pedido) responder(e.data); };
+    addEventListener('message', ouvir);
+    postMessage({ tipo: 'importar', url, pedido }, location.origin);
+  });
+}
+const abrirCifraDoSite = url => abrirSite(url.split('#')[0] + '#app-musica');
+
+// shortcut: endereços não oficiais do Cifra Club; se mudarem, sobra "Buscar em outro site".
+const buscarNoCifraClub = async caminho =>
+  (await fetch('https://solr.sscdn.co/' + caminho, { signal: AbortSignal.timeout(8000), referrerPolicy: 'no-referrer' })).text();
+const urlCifra = (artista, musica) => `https://www.cifraclub.com.br/${encodeURIComponent(artista)}/${encodeURIComponent(musica)}/`;
+
+// Entrega as músicas com cifra, uma leva por vez: sugestões, depois o artista (se a busca for um), depois o resto.
+async function* resultadosDosSites(busca) {
+  const sugestoes = JSON.parse((await buscarNoCifraClub('cc/h2/?q=' + encodeURIComponent(busca))).trim().replace(/^\(|\);?$/g, '')).response.docs;
+  yield sugestoes.filter(d => d.t === '2' && d.m && d.d && d.u).map(d => ({ titulo: d.m, artista: d.a, url: urlCifra(d.d, d.u) }));
+  const artista = sugestoes[0]?.t === '1' && normalizar(sugestoes[0].a || sugestoes[0].m || '').includes(normalizar(busca)) ? sugestoes[0] : null;
+  for (const [termo, so] of [...(artista ? [[artista.a || artista.m, artista.d]] : []), [busca, null]]) {
+    let vazias = 0;
+    for (let pagina = 1, total = 1; pagina <= total && vazias < 3; pagina++) {
+      const r = JSON.parse(await buscarNoCifraClub(`cifraclub-explore/v1/search?q=${encodeURIComponent(termo)}&_page=${pagina}&type=songs&lang=pt`));
+      total = r.total_pages;
+      // "cm_" tem cifra; "lm_" é só a letra.
+      const leva = r.results.filter(d => String(d.id).startsWith('cm_') && d.slug && d.artist?.slug && (!so || d.artist.slug === so))
+        .map(d => ({ titulo: d.name, artista: d.artist.name, url: urlCifra(d.artist.slug, d.slug) }));
+      vazias = leva.length ? 0 : vazias + 1;
+      yield leva;
+    }
+  }
+}
+
+const POR_VEZ = 10;
+let vigia = null;
+function buscarNosSites() {
+  const busca = $('busca').value.trim(), meu = ++pedido;
+  vigia?.disconnect();
+  if (!navigator.onLine) return $('sites').replaceChildren(el('p', { className: 'fraco', textContent: 'Sem internet agora.' }));
+  const outros = el('details', {}, el('summary', { textContent: 'Buscar em outro site' }),
+    el('div', { className: 'fileira' }, ...SITES.map(([nome, url]) => el('button', { textContent: nome, onclick: () => abrirSite(url(encodeURIComponent(busca))) }))));
+  const lista = el('div', { className: 'coluna' }), fim = el('div', { className: 'fraco' });
+  $('sites').replaceChildren(outros, lista, fim);
+
+  const fonte = resultadosDosSites(busca), vistas = new Set();
+  let guardadas = [], acabou = false;
+  const carregarMais = async () => {
+    vigia.disconnect();
+    fim.textContent = 'Carregando…';
+    try {
+      while (guardadas.length < POR_VEZ && !acabou) {
+        const { value, done } = await fonte.next();
+        if (meu !== pedido) return;
+        acabou = done;
+        for (const d of value || []) if (!vistas.has(d.url)) { vistas.add(d.url); guardadas.push(d); }
+      }
+    } catch (e) {
+      console.warn('Busca do Cifra Club falhou', e);
+      if (meu !== pedido) return;
+      acabou = true;
+      lista.append(...guardadas.splice(0).map(itemDoSite));
+      outros.open = true;
+      return fim.replaceChildren('Não consegui buscar mais agora. ', el('button', { textContent: 'Tentar de novo', onclick: buscarNosSites }));
+    }
+    lista.append(...guardadas.splice(0, POR_VEZ).map(itemDoSite));
+    const terminou = acabou && !guardadas.length;
+    fim.textContent = !terminou ? 'Role para ver mais.' : vistas.size ? 'Fim dos resultados.' : 'Nada encontrado no Cifra Club.';
+    if (!terminou) vigia.observe(fim);
+  };
+  vigia = new IntersectionObserver(e => { if (e[0].isIntersecting) carregarMais(); }, { rootMargin: '200px' });
+  carregarMais();
+}
+
+function itemDoSite(d) {
+  const salva = () => [...musicas.values()].find(m => m.link === d.url);
+  const abrir = el('button', { className: 'abrir cresce' }, el('b', { textContent: d.titulo }), el('span', { className: 'fraco', textContent: d.artista + ' · Cifra Club' }));
+  abrir.onclick = () => { const m = salva(); if (m) irPara('#musica=' + m.id); else abrirCifraDoSite(d.url); };
+  const jaTem = () => el('span', { className: 'fraco', textContent: 'No tablet' });
+  const botao = el('button', { className: 'azul', textContent: 'Importar' });
+  botao.setAttribute('aria-label', `Importar ${d.titulo}, ${d.artista}`);
+  botao.onclick = async () => {
+    if (!(+document.documentElement.dataset.importador >= 2)) return $('dExtensao').showModal();
+    botao.disabled = true;
+    botao.textContent = 'Importando…';
+    try {
+      const m = montarMusica(await pedirCifra(d.url));
+      if (!m) throw new Error('A cifra não chegou inteira. Tente de novo.');
+      if (!salva()) await salvarMusica({ ...m, link: d.url });
+      botao.replaceWith(jaTem());
+      desenharLista();
+    } catch (e) {
+      botao.disabled = false;
+      botao.textContent = 'Importar';
+      alert(`${d.titulo}: ${e.message}`);
+    }
+  };
+  return el('div', { className: 'item site' }, abrir, salva() ? jaTem() : botao);
+}
+
+const texto = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
+const casaValida = v => Number.isInteger(v) && v > 0 && v < 12 ? v : 0;
+const linkSeguro = v => /^https?:\/\//.test(texto(v, 2000)) ? v.slice(0, 2000) : '';
+
+// Transforma o que veio do site numa música do app; null se não veio cifra.
+function montarMusica(d) {
+  if (!d || !texto(d.texto, 1)) return null;
+  const limpo = texto(d.texto, 200000).replace(/[\u200b-\u200d\ufeff]/g, '').replace(/\u00a0/g, ' ').replace(/\r/g, '')
+    .split('\n').map(l => l.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
+  // O texto do site vem na forma do capotraste; guardo no tom real.
+  const capo = casaValida(d.capo), tom = nomeDoTom(texto(d.tom, 4), 0) || nomeDoTom(adivinharTom(limpo), capo);
+  return {
+    id: crypto.randomUUID(), titulo: texto(d.titulo, 200).trim() || 'Sem nome', artista: texto(d.artista, 200).trim(),
+    tom, capo, passos: 0, tamanho: 24, vel: 5, nota: '', grupos: [], texto: transporTexto(limpo, capo, nomeDoTom(tom, -capo)), link: linkSeguro(d.link), aberta: 0,
+  };
+}
+
+function receberImportacao(valor) {
+  let m;
+  try { m = montarMusica(JSON.parse(decodeURIComponent(valor))); } catch { m = null; }
+  if (!m) { alert('A cifra não chegou inteira. Tente importar de novo.'); return irPara('#'); }
+  const ja = m.link && [...musicas.values()].find(x => x.link === m.link);
+  if (ja) return irPara('#musica=' + ja.id, true);
+  atual = m;
+  abrirCifra();
+}
+
+$('abrirLink').onclick = () => { $('link').value = ''; $('dLink').showModal(); };
+$('fecharLink').onclick = () => $('dLink').close();
+$('irLink').onclick = e => {
+  e.preventDefault();
+  const url = $('link').value.trim();
+  if (!SITES.some(([, busca]) => URL.canParse(url) && new URL(url).hostname.endsWith(new URL(busca('')).hostname.replace('www.', ''))))
+    return alert('Cole o link completo de um destes sites: ' + SITES.map(s => s[0]).join(', ') + '.');
+  $('dLink').close();
+  const ja = [...musicas.values()].find(m => m.link === url.split(/[?#]/)[0]);
+  if (ja) irPara('#musica=' + ja.id); else abrirCifraDoSite(url);
+};
+
+/* ---------- cifra ---------- */
+const deslocamento = m => m.passos - (m.capo || 0);
+const textoNaTela = m => transporTexto(m.texto, deslocamento(m), m.tom);
+const VAO = 32, MENOR = 14, MAIOR = 48;
+let blocos = [], alturaTexto = 0;
+
+function abrirCifra() {
+  mostrar('cifra');
+  desenharCifra();
+  $('texto').scrollTop = 0;
+  if (musicas.has(atual.id)) ajustar({ aberta: Date.now() });
+}
+
+const medidor = document.createElement('canvas').getContext('2d');
+const linhaDe = tamanho => Math.round(tamanho * 1.4);
+
+// Quebra a música pra um tamanho de letra e número de colunas. Cada grupo é acorde + letra, que não se separam.
+function planejar(tamanho, colunas) {
+  const area = $('texto');
+  medidor.font = `700 100px ${getComputedStyle(area).fontFamily}`;
+  const util = area.clientWidth - 24;
+  const cabem = Math.max(12, Math.floor((util - VAO * (colunas - 1)) / colunas / (medidor.measureText('0').width / 100 * tamanho)));
+  const lista = blocos.flatMap(b => b.tab !== undefined ? [['', b.tab]] : quebrar(b.acordes || '', b.letra, cabem));
+  const porColuna = Math.max(2, Math.floor(area.clientHeight / linhaDe(tamanho)));
+  const alturaDe = ([ac, le]) => (ac.trim() ? 1 : 0) + (le.trim() || !ac.trim() ? 1 : 0);
+  const emColunas = [[]];
+  let usadas = 0;
+  if (colunas > 1) for (const g of lista) {
+    if (usadas + alturaDe(g) > porColuna) { emColunas.push([]); usadas = 0; }
+    if (!usadas && !g[0].trim() && !g[1].trim()) continue;
+    emColunas.at(-1).push(g);
+    usadas += alturaDe(g);
+  }
+  const total = lista.reduce((n, g) => n + alturaDe(g), 0);
+  const poucasQuebras = lista.length - blocos.length <= blocos.length * 0.05;
+  return { lista, emColunas, total, poucasQuebras, cabe: colunas > 1 ? emColunas.length <= colunas : total <= porColuna };
+}
+const MAX_COLUNAS = 3;
+// Sem escolha do usuário: o menor número de colunas que mostra a música inteira; se nenhum mostra, o maior sem quebrar versos.
+function colunasDe(m) {
+  if (rolando) return 1;
+  if (m.colunas) return m.colunas;
+  let melhor = 1;
+  for (let n = 1; n <= MAX_COLUNAS; n++) {
+    const plano = planejar(m.tamanho, n);
+    if (n > 1 && !plano.poucasQuebras) break;
+    melhor = n;
+    if (plano.cabe) break;
+  }
+  return melhor;
+}
+
+function linhaDeAcordes(ac) {
+  const linha = el('div', { className: 'l ac' });
+  let lido = 0;
+  for (const { coluna, antes, acorde } of acordesDaLinha(ac) || []) {
+    const inicio = coluna + antes.length;
+    linha.append(ac.slice(lido, inicio), el('span', { className: 'acorde', textContent: acorde }));
+    lido = inicio + acorde.length;
+  }
+  linha.append(ac.slice(lido));
+  return linha;
+}
+
+function desenharCifra() {
+  const guardada = musicas.has(atual.id), capo = atual.capo || 0, vel = atual.vel || 5;
+  $('importar').hidden = guardada;
+  $('acoes').hidden = !guardada;
+  $('cTitulo').textContent = atual.titulo;
+  $('cArtista').textContent = atual.artista;
+  $('nota').textContent = atual.nota;
+  $('nota').hidden = !atual.nota;
+  $('tomAtual').textContent = nomeDoTom(atual.tom, atual.passos) || (atual.passos > 0 ? '+' : '') + atual.passos;
+  $('original').hidden = !atual.passos;
+  $('original').textContent = 'Voltar para ' + (atual.tom || 'o original');
+  $('capoAtual').textContent = capo ? `${capo}ª casa` : 'Sem';
+  const seguinte = musicas.get(fila[fila.indexOf(atual.id) + 1]);
+  $('proxima').hidden = !seguinte || !fila.includes(atual.id);
+  $('proxima').textContent = seguinte ? 'Próxima: ' + seguinte.titulo : '';
+
+  blocos = montarBlocos(semTablatura(textoNaTela(atual)));
+  const area = $('texto'), linha = linhaDe(atual.tamanho), colunas = colunasDe(atual);
+  area.style.fontSize = atual.tamanho + 'px';
+  area.style.lineHeight = linha + 'px';
+  area.style.setProperty('--alturaLinha', linha + 'px');
+  $('colunas').textContent = `Colunas: ${colunas}`;
+  $('rolar').textContent = rolando ? 'Parar' : `Rolar ${vel}`;
+  const plano = planejar(atual.tamanho, colunas);
+  const desenhar = lista => lista.flatMap(([ac, le]) => [
+    ...(ac.trim() ? [linhaDeAcordes(ac)] : []),
+    ...(le.trim() || !ac.trim() ? [el('div', { className: 'l', textContent: le })] : []),
+  ]);
+  if (colunas > 1) {
+    const paginas = [];
+    for (let i = 0; i < plano.emColunas.length; i += colunas) {
+      const p = el('div', { className: 'pagina' }, ...Array.from({ length: colunas }, (_, k) => el('div', {}, ...desenhar(plano.emColunas[i + k] || []))));
+      p.style.gridTemplateColumns = `repeat(${colunas}, 1fr)`;
+      p.style.height = area.clientHeight + 'px';
+      paginas.push(p);
+    }
+    area.replaceChildren(...paginas);
+    alturaTexto = paginas.length * area.clientHeight;
+  } else {
+    area.replaceChildren(...desenhar(plano.lista));
+    alturaTexto = plano.total * linha;
+  }
+  area.classList.toggle('sobra', colunas === 1 && !plano.cabe);
+}
+
+function redesenhar() {
+  const area = $('texto'), lugar = area.scrollTop / (alturaTexto || 1);
+  desenharCifra();
+  area.scrollTop = lugar * alturaTexto;
+}
+function ajustar(mudanca) {
+  atual = { ...atual, ...mudanca };
+  if (musicas.has(atual.id)) salvarMusica(atual);
+  redesenhar();
+}
+
+$('caber').onclick = () => {
+  pararRolagem();
+  // Primeiro sem quebrar versos; só se não der, aceita quebrar.
+  for (const podeQuebrar of [false, true])
+    for (let tamanho = MAIOR; tamanho >= 16; tamanho--)
+      for (let colunas = 1; colunas <= MAX_COLUNAS; colunas++) {
+        const plano = planejar(tamanho, colunas);
+        if (plano.cabe && (podeQuebrar || plano.poucasQuebras)) return ajustar({ tamanho, colunas });
+      }
+  alert('Esta música é grande demais para caber inteira com letra legível. Deixei como estava.');
+};
+$('colunas').onclick = () => { pararRolagem(); const nova = colunasDe(atual) % MAX_COLUNAS + 1; ajustar({ colunas: nova }); };
+
+/* ---------- virar página e desenho do acorde ---------- */
+const temMais = () => $('texto').scrollTop + $('texto').clientHeight < alturaTexto - 4;
+$('texto').onclick = e => {
+  const area = $('texto'), q = area.getBoundingClientRect(), acorde = e.target.closest('.acorde');
+  // Na parte de baixo, virar a página ganha do acorde: no show é o toque que importa.
+  if (e.clientY > q.top + q.height * 0.7 && temMais()) {
+    const pagina = area.clientHeight, emPaginas = !!area.querySelector('.pagina');
+    const destino = emPaginas ? (Math.round(area.scrollTop / pagina) + 1) * pagina : area.scrollTop + pagina - 2 * linhaDe(atual.tamanho);
+    return area.scrollTo({ top: destino, behavior: 'smooth' });
+  }
+  if (acorde) mostrarAcorde(acorde.textContent);
+};
+
+function mostrarAcorde(nome) {
+  $('nomeAcorde').textContent = nome;
+  const lista = posicoes(nome);
+  $('desenhos').replaceChildren(...lista.map(desenharAcorde));
+  if (!lista.length) $('desenhos').append(el('p', { className: 'fraco', textContent: 'Não tenho o desenho deste acorde.' }));
+  $('dAcorde').showModal();
+}
+function desenharAcorde({ trastes, pestana }) {
+  const maior = Math.max(...trastes), menor = Math.min(...trastes.filter(t => t > 0), 99);
+  const base = maior > 4 ? menor : 1, x = i => 24 + i * 16, y = t => 26 + (t - base + 0.5) * 24;
+  const partes = [];
+  const por = (nome, atributos, conteudo) => {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', nome);
+    for (const [k, v] of Object.entries(atributos)) n.setAttribute(k, v);
+    if (conteudo) n.textContent = conteudo;
+    partes.push(n);
+  };
+  const traco = { stroke: 'currentColor', 'stroke-width': 1.2 };
+  for (let i = 0; i < 6; i++) por('line', { x1: x(i), x2: x(i), y1: 26, y2: 122, ...traco });
+  for (let t = 0; t <= 4; t++) por('line', { x1: x(0), x2: x(5), y1: 26 + t * 24, y2: 26 + t * 24, ...traco, 'stroke-width': t === 0 && base === 1 ? 5 : 1.2 });
+  if (base > 1) por('text', { x: 0, y: y(base) + 4, 'font-size': 12, fill: 'currentColor' }, base + 'ª');
+  if (pestana) por('line', { x1: x(trastes.indexOf(pestana)), x2: x(5), y1: y(pestana), y2: y(pestana), stroke: 'var(--acorde)', 'stroke-width': 11, 'stroke-linecap': 'round' });
+  trastes.forEach((t, i) => {
+    if (t > 0) por('circle', { cx: x(i), cy: y(t), r: 6.5, fill: 'var(--acorde)' });
+    else por('text', { x: x(i), y: 17, 'font-size': 13, 'text-anchor': 'middle', fill: 'currentColor' }, t ? '×' : '○');
+  });
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 116 128');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Da corda mais grave para a mais aguda: ' + trastes.map(t => t < 0 ? 'muda' : t || 'solta').join(', '));
+  svg.append(...partes);
+  return svg;
+}
+
+/* ---------- rolagem automática ---------- */
+let rolando = false, quadro = 0, dedoAte = 0;
+function pararRolagem() {
+  if (!rolando) return;
+  rolando = false;
+  cancelAnimationFrame(quadro);
+  if (!$('cifra').hidden && atual) redesenhar();
+}
+$('rolar').onclick = () => {
+  if (rolando) return pararRolagem();
+  rolando = true;
+  redesenhar();
+  const area = $('texto');
+  let antes = performance.now(), lugar = area.scrollTop;
+  const passo = agora => {
+    if (!rolando) return;
+    if (agora < dedoAte || Math.abs(area.scrollTop - lugar) > 2) lugar = area.scrollTop;
+    // Velocidade 5 = meia linha por segundo.
+    else { lugar += (agora - antes) / 1000 * (atual.vel || 5) * 0.1 * linhaDe(atual.tamanho); area.scrollTop = lugar; }
+    antes = agora;
+    if (area.scrollTop + area.clientHeight >= area.scrollHeight - 1) return pararRolagem();
+    quadro = requestAnimationFrame(passo);
+  };
+  quadro = requestAnimationFrame(passo);
+};
+// Com o dedo na tela (e um instante depois) quem manda é o dedo.
+$('texto').addEventListener('touchstart', () => { dedoAte = Infinity; }, { passive: true });
+for (const fim of ['touchend', 'touchcancel']) $('texto').addEventListener(fim, () => { dedoAte = performance.now() + 1200; });
+$('velMenos').onclick = () => ajustar({ vel: Math.max(1, (atual.vel || 5) - 1) });
+$('velMais').onclick = () => ajustar({ vel: Math.min(20, (atual.vel || 5) + 1) });
+
+$('subir').onclick = () => ajustar({ passos: (atual.passos + 1) % 12 });
+$('descer').onclick = () => ajustar({ passos: (atual.passos - 1) % 12 });
+$('maior').onclick = () => ajustar({ tamanho: Math.min(MAIOR, atual.tamanho + 2) });
+$('menor').onclick = () => ajustar({ tamanho: Math.max(MENOR, atual.tamanho - 2) });
+$('original').onclick = () => ajustar({ passos: 0 });
+$('capoMenos').onclick = () => ajustar({ capo: Math.max(0, (atual.capo || 0) - 1) });
+$('capoMais').onclick = () => ajustar({ capo: Math.min(11, (atual.capo || 0) + 1) });
+$('proxima').onclick = () => irPara('#musica=' + fila[fila.indexOf(atual.id) + 1], true);
+$('importar').onclick = async () => {
+  await salvarMusica({ ...atual, aberta: Date.now() });
+  irPara('#musica=' + atual.id, true);
+};
+$('voltar').onclick = () => irPara('#');
+const selecionarBusca = () => { $('busca').focus(); $('busca').select(); };
+// ESC volta uma tela e, na inicial, deixa a pesquisa selecionada pra digitar outra por cima. Com uma janela aberta, o navegador já fecha só a janela.
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  e.preventDefault(); // senão o navegador apaga a pesquisa
+  if (!$('cifra').hidden) { irPara('#'); addEventListener('hashchange', selecionarBusca, { once: true }); }
+  else if (!$('edicao').hidden) irPara('#musica=' + rascunho.id, true);
+  else if (selecao) { selecao = null; desenharLista(); }
+  else selecionarBusca();
+});
+$('editar').onclick = () => irPara('#editar=' + atual.id);
+addEventListener('resize', () => { if (!$('cifra').hidden) redesenhar(); });
+
+/* ---------- edição ---------- */
+const CAMPOS = { titulo: 'eTitulo', artista: 'eArtista', tom: 'eTom', nota: 'eNota', texto: 'eTexto' };
+const lerFormulario = () => JSON.stringify(Object.values(CAMPOS).map(id => $(id).value));
+
+function abrirEdicao(m) {
+  rascunho = m;
+  for (const [campo, id] of Object.entries(CAMPOS)) $(id).value = m[campo];
+  $('rTexto').textContent = 'Cifra e letra' + (m.capo ? ` (acordes como na tela, com capotraste na ${m.capo}ª casa)` : '');
+  original = lerFormulario();
+  mostrar('edicao');
+  scrollTo(0, 0);
+}
+
+async function salvarEdicao(abrirDepois = true) {
+  const v = Object.fromEntries(Object.entries(CAMPOS).map(([campo, id]) => [campo, $(id).value]));
+  const m = { ...musicas.get(rascunho.id), titulo: v.titulo.trim(), artista: v.artista.trim(), nota: v.nota.trim() };
+  const tom = v.tom.trim(), passos = deslocamento(m);
+  if (!m.titulo) { alert('Falta o nome da música.'); $('eTitulo').focus(); return false; }
+  if (tom && !nomeDoTom(tom, 0)) { alert('Tom inválido. Use, por exemplo: C, F#, Bb ou Em.'); $('eTom').focus(); return false; }
+  // O texto foi editado como aparece na tela; volta pro tom original antes de guardar.
+  if (v.texto !== rascunho.texto) m.texto = transporTexto(v.texto, -passos, nomeDoTom(m.tom, passos));
+  if (tom !== rascunho.tom) m.tom = nomeDoTom(tom, -m.passos) || adivinharTom(m.texto);
+  await salvarMusica(m);
+  rascunho = null;
+  if (abrirDepois) irPara('#musica=' + m.id, true);
+  return true;
+}
+$('salvar').onclick = () => salvarEdicao();
+$('cancelar').onclick = () => { const id = rascunho.id; rascunho = null; irPara('#musica=' + id, true); };
+$('excluir').onclick = async () => {
+  if (!confirm(`Excluir "${rascunho.titulo}"? Ela fica na lixeira por 30 dias.`)) return;
+  const m = { ...musicas.get(rascunho.id), excluida: Date.now() };
+  await gravar(s => s.put(m));
+  musicas.delete(m.id); indices.delete(m.id); lixeira.set(m.id, m);
+  rascunho = null;
+  irPara('#', true);
+};
+addEventListener('beforeunload', e => { if (rascunho && lerFormulario() !== original) e.preventDefault(); });
+
+/* ---------- grupos ---------- */
+function criarGrupo() {
+  const nome = (prompt('Nome do grupo:') || '').trim().slice(0, 60);
+  if (!nome) return null;
+  if (!grupos.includes(nome)) { grupos.push(nome); salvarGrupos(); }
+  return nome;
+}
+async function excluirGrupo() {
+  if (!confirm(`Excluir o grupo "${filtro}"? As músicas continuam no tablet.`)) return;
+  const g = filtro;
+  grupos = grupos.filter(x => x !== g);
+  delete ordem[g];
+  const mudadas = [...musicas.values()].filter(m => m.grupos.includes(g)).map(m => ({ ...m, grupos: m.grupos.filter(x => x !== g) }));
+  mudadas.forEach(m => musicas.set(m.id, m));
+  filtro = null;
+  desenharLista();
+  await gravar((s, a) => { mudadas.forEach(m => s.put(m)); a.put(grupos, 'grupos'); a.put(ordem, 'ordem'); });
+}
+function desenharMarcas() {
+  $('marcas').replaceChildren(...grupos.map(g => {
+    const c = el('input', { type: 'checkbox', checked: atual.grupos.includes(g) });
+    c.onchange = () => {
+      atual = { ...atual, grupos: c.checked ? [...atual.grupos, g] : atual.grupos.filter(x => x !== g) };
+      salvarMusica(atual);
+    };
+    return el('label', { className: 'marcar' }, c, g);
+  }));
+  if (!grupos.length) $('marcas').append(el('p', { className: 'fraco', textContent: 'Nenhum grupo ainda. Crie um, como "Músicas que sei".' }));
+}
+$('abrirGrupos').onclick = () => { desenharMarcas(); $('dGrupos').showModal(); };
+$('novoGrupoMusica').onclick = () => {
+  const g = criarGrupo();
+  if (!g) return;
+  if (!atual.grupos.includes(g)) { atual = { ...atual, grupos: [...atual.grupos, g] }; salvarMusica(atual); }
+  desenharMarcas();
+};
+
+/* ---------- backup ---------- */
+const nomeBackup = () => `app-musica-${new Date().toLocaleDateString('sv')}.json`;
+const dadosBackup = () => JSON.stringify({ app: 'app-musica', versao: 1, grupos, ordem, musicas: [...musicas.values()] }, null, 1);
+const lembrarEm = dias => { localStorage.lembrete = Date.now() + dias * DIA; };
+
+$('exportar').onclick = () => {
+  const url = URL.createObjectURL(new Blob([dadosBackup()], { type: 'application/json' }));
+  el('a', { href: url, download: nomeBackup() }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  lembrarEm(30);
+  desenharLembrete();
+};
+
+// Backup automático: um arquivo por dia de uso, na pasta que o usuário escolheu.
+let pastaLiberada = false, esperaBackup;
+const agendarBackup = () => {
+  if (!pasta) return;
+  localStorage.backupPendente = 1;
+  clearTimeout(esperaBackup);
+  esperaBackup = setTimeout(backupNaPasta, 5000);
+};
+async function verPasta(perguntar) {
+  const modo = { mode: 'readwrite' };
+  pastaLiberada = !!pasta && (await pasta.queryPermission(modo) === 'granted' || (perguntar && await pasta.requestPermission(modo) === 'granted'));
+  return pastaLiberada;
+}
+async function backupNaPasta() {
+  clearTimeout(esperaBackup);
+  // Base vazia nunca vai por cima de um backup bom.
+  if (!pasta || !musicas.size || !localStorage.backupPendente) return;
+  try {
+    if (!await verPasta(false)) return;
+    const arquivo = await (await pasta.getFileHandle(nomeBackup(), { create: true })).createWritable();
+    await arquivo.write(dadosBackup());
+    await arquivo.close();
+    delete localStorage.backupPendente;
+    localStorage.ultimoBackup = Date.now();
+    lembrarEm(30);
+  } catch (e) { pastaLiberada = false; console.warn('Backup automático falhou', e); }
+  finally { if (!$('lista').hidden) desenharLembrete(); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') backupNaPasta(); });
+
+function desenharEstadoPasta() {
+  const temApoio = 'showDirectoryPicker' in window;
+  $('escolherPasta').hidden = !temApoio;
+  $('desligarPasta').hidden = !pasta;
+  $('estadoPasta').textContent = !temApoio ? 'Este navegador não permite. Use Exportar base; o app lembra você todo mês.'
+    : !pasta ? 'Desligado. Escolha uma pasta, de preferência no Drive, e o app grava nela sozinho.'
+    : `Ligado na pasta "${pasta.name}".` + (+localStorage.ultimoBackup ? ' Último: ' + new Date(+localStorage.ultimoBackup).toLocaleString('pt-BR') + '.' : '');
+}
+$('abrirBackup').onclick = () => { desenharEstadoPasta(); $('dBackup').showModal(); };
+$('escolherPasta').onclick = async () => {
+  let nova;
+  try { nova = await showDirectoryPicker({ mode: 'readwrite' }); } catch { return; }
+  pasta = nova;
+  await gravar((_, a) => a.put(pasta, 'pasta'));
+  await backupNaPasta();
+  desenharEstadoPasta();
+};
+$('desligarPasta').onclick = async () => {
+  pasta = null; pastaLiberada = false;
+  delete localStorage.backupPendente;
+  await gravar((_, a) => a.delete('pasta'));
+  desenharEstadoPasta(); desenharLembrete();
+};
+
+function desenharLembrete() {
+  if (musicas.size && !localStorage.lembrete) lembrarEm(7);
+  const pausado = pasta && !pastaLiberada, venceu = musicas.size && Date.now() > +localStorage.lembrete;
+  $('lembrete').hidden = !pausado && !venceu;
+  if (pausado) $('lembrete').replaceChildren(
+    el('span', { className: 'cresce', textContent: `O backup automático na pasta "${pasta.name}" está pausado.` }),
+    el('button', { textContent: 'Reativar', onclick: async () => { if (await verPasta(true)) { localStorage.backupPendente = 1; await backupNaPasta(); } desenharLembrete(); } }));
+  else if (venceu) $('lembrete').replaceChildren(
+    el('span', { className: 'cresce', textContent: 'Faz tempo que você não guarda uma cópia das músicas.' }),
+    el('button', { textContent: 'Exportar agora', onclick: () => $('exportar').click() }),
+    el('button', { textContent: 'Depois', onclick: () => { lembrarEm(7); desenharLembrete(); } }));
+}
+
+/* ---------- atualização (só no app Android) ---------- */
+$('abrirVersao').hidden = !window.AppNativo?.versao;
+$('abrirVersao').onclick = () => {
+  $('estadoVersao').textContent = `Versão em uso: ${AppNativo.versao()}`;
+  $('procurarVersao').hidden = false; $('procurarVersao').disabled = false;
+  $('usarVersao').hidden = true;
+  $('voltarVersao').hidden = !AppNativo.podeVoltar();
+  $('dVersao').showModal();
+};
+$('procurarVersao').onclick = () => {
+  $('procurarVersao').disabled = true;
+  $('estadoVersao').textContent = 'Procurando…';
+  AppNativo.procurarAtualizacao();
+};
+window.respostaAtualizacao = r => {
+  $('procurarVersao').disabled = false;
+  $('procurarVersao').hidden = r === 'nova';
+  $('usarVersao').hidden = r !== 'nova';
+  $('estadoVersao').textContent = {
+    nova: 'Versão nova baixada. Suas músicas continuam salvas.',
+    atual: 'Você já está com a versão mais nova.',
+    instalar: 'Há uma versão nova, mas ela precisa ser instalada pelo arquivo AppMusica.apk, por cima desta. Não desinstale o app.',
+    invalida: 'O arquivo baixado não é confiável ou veio incompleto. Nada foi alterado.',
+  }[r] || 'Não consegui procurar. Confira a internet e tente de novo.';
+};
+$('usarVersao').onclick = async () => { await backupNaPasta(); AppNativo.usarNova(); };
+$('voltarVersao').onclick = () => { if (confirm('Voltar à versão anterior do app? Suas músicas continuam salvas.')) AppNativo.voltarVersao(); };
+
+/* ---------- lixeira ---------- */
+function desenharLixeira() {
+  const lista = [...lixeira.values()].sort((a, b) => b.excluida - a.excluida);
+  $('excluidas').replaceChildren(...lista.map(m => {
+    const dias = Math.max(1, Math.ceil(30 - (Date.now() - m.excluida) / DIA));
+    return el('div', { className: 'item' },
+      el('span', { className: 'cresce' }, el('b', { textContent: m.titulo }), el('span', { className: 'fraco', textContent: `${m.artista} · some em ${dias} dia(s)` })),
+      el('button', { type: 'button', textContent: 'Recuperar', onclick: async () => {
+        const { excluida, ...volta } = m;
+        volta.grupos = volta.grupos.filter(g => grupos.includes(g));
+        lixeira.delete(m.id);
+        await salvarMusica(volta);
+        desenharLixeira(); desenharLista();
+      } }));
+  }));
+  if (!lista.length) $('excluidas').append(el('p', { className: 'fraco', textContent: 'A lixeira está vazia.' }));
+}
+$('abrirLixeira').onclick = () => { desenharLixeira(); $('dLixeira').showModal(); };
+
+/* ---------- aparência ---------- */
+const TEMAS = { escuro: 'Escuro', claro: 'Claro (show de dia)' };
+const CORES = { laranja: 'Laranja', amarelo: 'Amarelo', verde: 'Verde', azul: 'Azul', rosa: 'Rosa' };
+function aplicarAparencia() {
+  const raiz = document.documentElement.dataset;
+  raiz.tema = localStorage.tema || 'escuro';
+  raiz.acorde = localStorage.acorde || 'laranja';
+  const botoes = (lista, chave) => Object.entries(lista).map(([valor, nome]) => {
+    const b = el('button', { type: 'button', textContent: nome, className: raiz[chave] === valor ? 'forte' : '' });
+    b.setAttribute('aria-pressed', raiz[chave] === valor);
+    b.onclick = () => { localStorage[chave] = valor; aplicarAparencia(); };
+    return b;
+  });
+  $('temas').replaceChildren(...botoes(TEMAS, 'tema'));
+  $('cores').replaceChildren(...botoes(CORES, 'acorde'));
+}
+aplicarAparencia();
+$('abrirAparencia').onclick = () => $('dAparencia').showModal();
+
+$('importarBase').onclick = () => $('arquivo').click();
+$('arquivo').onchange = async () => {
+  const arquivo = $('arquivo').files[0];
+  $('arquivo').value = '';
+  if (!arquivo) return;
+  let novas, gs, ordens;
+  try {
+    const d = JSON.parse(await arquivo.text());
+    if (d.app !== 'app-musica') throw new Error('outro tipo de arquivo');
+    const lista = v => Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && x))] : [];
+    novas = d.musicas.map(m => {
+      if (!texto(m.id, 100) || !texto(m.titulo, 200) || typeof m.texto !== 'string') throw new Error('música incompleta');
+      return {
+        id: m.id, titulo: m.titulo, artista: texto(m.artista, 200), texto: m.texto, tom: nomeDoTom(texto(m.tom, 4), 0),
+        passos: Number.isInteger(m.passos) ? m.passos % 12 : 0, tamanho: Math.min(48, Math.max(14, Number(m.tamanho) || 24)),
+        capo: casaValida(m.capo), vel: Math.min(20, Math.max(1, Number(m.vel) || 5)), colunas: [1, 2, 3].includes(m.colunas) ? m.colunas : undefined,
+        nota: texto(m.nota, 2000), grupos: lista(m.grupos), link: linkSeguro(m.link), aberta: Number(m.aberta) || 0,
+      };
+    });
+    gs = [...new Set([...grupos, ...lista(d.grupos), ...novas.flatMap(m => m.grupos)])];
+    ordens = { ...ordem, ...Object.fromEntries(gs.filter(g => Object.hasOwn(d.ordem || {}, g)).map(g => [g, lista(d.ordem[g])])) };
+  } catch (e) { return alert('Este arquivo não é um backup válido do App Música (' + e.message + '). Nada foi alterado.'); }
+  const trocadas = novas.filter(m => musicas.has(m.id)).length;
+  if (!confirm(`Importar ${novas.length} música(s)? ${trocadas} já existe(m) no tablet e será(ão) substituída(s). As outras ficam como estão.`)) return;
+  await gravar((s, a) => { novas.forEach(m => s.put(m)); a.put(gs, 'grupos'); a.put(ordens, 'ordem'); });
+  await carregar();
+  desenharLista();
+};
+
+/* ---------- início ---------- */
+$('busca').value = sessionStorage.busca || '';
+abrirBanco().then(async () => { await verPasta(false).catch(() => {}); backupNaPasta(); await navegar(); window.AppNativo?.abriuBem?.(); if ($('busca').value.trim().length >= 3) buscarNosSites(); }, e => { document.body.textContent = 'Não consegui abrir o banco de músicas: ' + e.message; });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Sem modo offline', e));
+</script>
+</body>
+</html>
