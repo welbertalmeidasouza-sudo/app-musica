@@ -24,7 +24,7 @@
   window.aoVoltar = () => {
     const janela = [...document.querySelectorAll('dialog[open]')].at(-1);
     if (janela) { janela.close(); return true; }
-    if (!document.getElementById('lista').hidden && !selecao) return false;
+    if (!document.getElementById('lista').hidden && !selecao && !verArtistas && soArtista === null) return false;
     dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
     setTimeout(() => document.activeElement?.blur(), 50); // sem abrir o teclado
     return true;

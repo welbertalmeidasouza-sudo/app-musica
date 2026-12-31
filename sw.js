@@ -1,5 +1,5 @@
 // Guarda o app no tablet pra abrir sem internet. As músicas ficam no IndexedDB, não aqui.
-const CACHE = 'app-musica-v13';
+const CACHE = 'app-musica-v14';
 const ARQUIVOS = ['./', 'musica.js', 'manifest.webmanifest', 'icone.svg'];
 
 self.addEventListener('install', e => {

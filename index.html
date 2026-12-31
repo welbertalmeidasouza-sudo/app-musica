@@ -37,6 +37,7 @@ label{color:var(--fraco);font-size:14px}
 #grupos button{border-radius:24px}
 .colunas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
 .coluna{display:flex;flex-direction:column;gap:10px}
+#cArtista{min-height:36px;padding:4px 16px 4px 0;border:0;color:var(--azul);text-align:left;text-decoration:underline;text-underline-offset:4px}
 .item{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:12px 18px;border:1px solid transparent;border-radius:12px;background:var(--caixa);text-align:left}
 .item b{display:block;font-size:20px;overflow-wrap:anywhere}
 .item .tom{font-size:20px;font-weight:700;color:var(--acorde)}
@@ -115,7 +116,7 @@ dialog form{display:flex;flex-direction:column;gap:14px}
   <div id="folha">
     <div class="fileira">
       <button id="voltar">Voltar</button>
-      <div class="cresce"><h1 id="cTitulo"></h1><div id="cArtista" class="fraco"></div></div>
+      <div class="cresce"><h1 id="cTitulo"></h1><button id="cArtista"></button></div>
     </div>
     <div id="nota"></div>
     <div id="texto" tabindex="0"></div>
@@ -361,7 +362,7 @@ document.addEventListener('visibilitychange', manterTelaLigada);
 /* ---------- lista e busca ---------- */
 const indiceDe = m => { if (!indices.has(m.id)) indices.set(m.id, indexar(m)); return indices.get(m.id); };
 
-let fila = [], selecao = null;
+let fila = [], selecao = null, verArtistas = false, soArtista = null; // soArtista: nome normalizado; '' = sem artista
 
 const itemMusica = (m, busca = '') => {
   const verso = trecho(m, busca);
@@ -415,30 +416,68 @@ function comAlca(m, i) {
   return linha;
 }
 
+// Leonardo, LEONARDO e Léonardo são o mesmo artista.
+function artistas() {
+  const todos = new Map();
+  for (const m of [...musicas.values()].sort(porTitulo)) {
+    const chave = normalizar(m.artista);
+    if (todos.has(chave)) todos.get(chave).quantas++; else todos.set(chave, { nome: m.artista, chave, quantas: 1 });
+  }
+  return [...todos.values()].sort((a, b) => !a.chave - !b.chave || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+const itemArtista = a => el('button', { className: 'item', onclick: () => buscarArtista(a.nome) },
+  el('b', { className: 'cresce', textContent: a.nome || 'Sem artista' }),
+  el('span', { className: 'fraco', textContent: a.quantas === 1 ? '1 música' : a.quantas + ' músicas' }));
+
+// As músicas do artista no tablet e, com internet, as que existem no site.
+function buscarArtista(nome) {
+  soArtista = normalizar(nome); verArtistas = false; filtro = null; selecao = null;
+  $('busca').value = nome;
+  mudouBusca();
+  if ($('lista').hidden) irPara('#');
+  scrollTo(0, 0);
+}
+function trocarAba(grupo, abaArtistas = false) {
+  filtro = grupo; verArtistas = abaArtistas;
+  if (abaArtistas) selecao = null;
+  if (soArtista !== null) { soArtista = null; $('busca').value = ''; }
+  mudouBusca();
+}
+
 function desenharLista() {
   if (filtro && !grupos.includes(filtro)) filtro = null;
+  const naAba = verArtistas || soArtista !== null;
   const botoes = [null, ...grupos].map(g => {
-    const b = el('button', { textContent: g ?? 'Todas', className: g === filtro ? 'forte' : '' });
-    b.setAttribute('aria-pressed', g === filtro);
-    b.onclick = () => { filtro = g; desenharLista(); };
+    const ativo = !naAba && g === filtro;
+    const b = el('button', { textContent: g ?? 'Todas', className: ativo ? 'forte' : '' });
+    b.setAttribute('aria-pressed', ativo);
+    b.onclick = () => trocarAba(g);
     return b;
   });
   const novo = el('button', { textContent: '+ Novo grupo', onclick: () => { if (criarGrupo()) desenharLista(); } });
+  const aba = el('button', { textContent: 'Artistas', className: naAba ? 'forte' : '', onclick: () => trocarAba(null, true) });
+  aba.setAttribute('aria-pressed', naAba);
+  botoes.splice(1, 0, aba);
   $('grupos').replaceChildren(...botoes, novo);
   if (filtro) $('grupos').append(el('button', { textContent: 'Excluir grupo', className: 'perigo', onclick: excluirGrupo }));
 
   const busca = $('busca').value.trim();
-  const base = filtro ? doGrupo(filtro) : [...musicas.values()].sort(porTitulo);
-  const achadas = busca
+  const base = filtro ? doGrupo(filtro) : [...musicas.values()].filter(m => soArtista === null || normalizar(m.artista) === soArtista).sort(porTitulo);
+  const achadas = busca && soArtista === null
     ? base.map(m => ({ m, p: pontuar(indiceDe(m), busca) })).filter(x => x.p).sort((a, b) => b.p - a.p).map(x => x.m)
     : base;
   const ordenavel = filtro && !busca && !selecao;
   $('tituloLista').textContent = `No tablet (${achadas.length})` + (ordenavel && achadas.length > 1 ? ' · arraste ≡ para ordenar' : '');
-  $('resultados').replaceChildren(...achadas.map((m, i) => ordenavel ? comAlca(m, i) : itemMusica(m, busca)));
-  if (!achadas.length) $('resultados').append(el('p', { className: 'fraco', textContent: musicas.size ? 'Nenhuma música encontrada no tablet.' : 'Nenhuma música ainda. Busque pelo nome ou importe por link.' }));
+  $('resultados').replaceChildren(...achadas.map((m, i) => ordenavel ? comAlca(m, i) : itemMusica(m, soArtista === null ? busca : '')));
+  if (verArtistas) {
+    const lista = artistas().filter(a => a.chave.includes(normalizar(busca)));
+    $('tituloLista').textContent = `Artistas no tablet (${lista.length})`;
+    $('resultados').replaceChildren(...lista.map(itemArtista));
+    if (!lista.length) $('resultados').append(el('p', { className: 'fraco', textContent: musicas.size ? 'Nenhum artista encontrado no tablet.' : 'Nenhuma música ainda.' }));
+  } else if (!achadas.length) $('resultados').append(el('p', { className: 'fraco', textContent: musicas.size ? 'Nenhuma música encontrada no tablet.' : 'Nenhuma música ainda. Busque pelo nome ou importe por link.' }));
 
   const recentes = [...musicas.values()].filter(m => m.aberta).sort((a, b) => b.aberta - a.aberta).slice(0, 6);
-  $('blocoRecentes').hidden = !!busca || !!selecao || !recentes.length;
+  $('blocoRecentes').hidden = !!busca || soArtista !== null || !!selecao || !recentes.length;
   $('recentes').replaceChildren(...recentes.map(m => itemMusica(m)));
   $('blocoSites').hidden = !busca || !!selecao;
   $('abrirLixeira').textContent = `Lixeira (${lixeira.size})`;
@@ -448,7 +487,7 @@ function desenharLista() {
 }
 
 /* ---------- várias músicas de uma vez ---------- */
-$('selecionar').onclick = () => { selecao = selecao ? null : new Set(); desenharLista(); };
+$('selecionar').onclick = () => { selecao = selecao ? null : new Set(); verArtistas = false; desenharLista(); };
 function desenharBarra() {
   $('barra').hidden = !selecao;
   $('selecionar').textContent = selecao ? 'Cancelar seleção' : 'Selecionar';
@@ -475,7 +514,8 @@ async function mudarGrupo(g, por) {
 }
 
 let espera, pedido = 0;
-$('busca').oninput = () => {
+$('busca').oninput = () => { soArtista = null; mudouBusca(); };
+function mudouBusca() {
   sessionStorage.busca = $('busca').value;
   desenharLista();
   clearTimeout(espera);
@@ -483,7 +523,7 @@ $('busca').oninput = () => {
   vigia?.disconnect();
   $('sites').replaceChildren();
   if ($('busca').value.trim().length >= 3) espera = setTimeout(buscarNosSites, 600);
-};
+}
 
 /* ---------- sites ---------- */
 const SITES = [
@@ -711,6 +751,8 @@ function desenharCifra() {
   $('acoes').hidden = !guardada;
   $('cTitulo').textContent = atual.titulo;
   $('cArtista').textContent = atual.artista;
+  $('cArtista').hidden = !atual.artista;
+  $('cArtista').setAttribute('aria-label', `Buscar músicas de ${atual.artista}`);
   $('nota').textContent = atual.nota;
   $('nota').hidden = !atual.nota;
   $('tomAtual').textContent = nomeDoTom(atual.tom, atual.passos) || (atual.passos > 0 ? '+' : '') + atual.passos;
@@ -865,6 +907,7 @@ $('importar').onclick = async () => {
   irPara('#musica=' + atual.id, true);
 };
 $('voltar').onclick = () => irPara('#');
+$('cArtista').onclick = () => buscarArtista(atual.artista);
 const selecionarBusca = () => { $('busca').focus(); $('busca').select(); };
 // ESC volta uma tela e, na inicial, deixa a pesquisa selecionada pra digitar outra por cima. Com uma janela aberta, o navegador já fecha só a janela.
 addEventListener('keydown', e => {
@@ -873,6 +916,8 @@ addEventListener('keydown', e => {
   if (!$('cifra').hidden) { irPara('#'); addEventListener('hashchange', selecionarBusca, { once: true }); }
   else if (!$('edicao').hidden) irPara('#musica=' + rascunho.id, true);
   else if (selecao) { selecao = null; desenharLista(); }
+  else if (soArtista !== null) trocarAba(null, true);
+  else if (verArtistas) trocarAba(null);
   else selecionarBusca();
 });
 $('editar').onclick = () => irPara('#editar=' + atual.id);
