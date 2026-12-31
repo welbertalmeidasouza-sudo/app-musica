@@ -26,6 +26,7 @@ button.perigo{color:var(--perigo);border-color:var(--perigo)}
 :focus-visible{outline:3px solid var(--foco);outline-offset:2px}
 input,textarea{width:100%;padding:12px 16px;border-radius:10px;border:1px solid var(--linha);background:var(--caixa);color:var(--texto);font:inherit;font-size:18px}
 input[type=checkbox]{width:26px;height:26px;padding:0;accent-color:var(--cor)}
+#avisoNuvem{margin:0;padding:12px 16px;border:2px solid var(--cor);border-radius:10px;font-weight:600}
 label{color:var(--fraco);font-size:14px}
 .fileira{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .cresce{flex:1;min-width:0}
@@ -219,10 +220,11 @@ dialog form{display:flex;flex-direction:column;gap:14px}
 <dialog id="dNuvem"><form method="dialog" id="fNuvem">
   <h1>Conectar à nuvem</h1>
   <p id="ajudaNuvem" style="margin:0" role="status"></p>
-  <div><label for="senhaNuvem">Senha do backup</label><input id="senhaNuvem" type="password" autocomplete="off"></div>
-  <div id="campoRepetir"><label for="repetirNuvem">Repita a senha</label><input id="repetirNuvem" type="password" autocomplete="off"></div>
-  <div><label for="codigoNuvem">Código de acesso do GitHub (sem ele, este aparelho só recebe)</label><input id="codigoNuvem" type="password" autocomplete="off"></div>
-  <div class="fileira"><span class="cresce"></span><button type="button" id="fecharNuvem">Fechar</button><button class="azul" id="entrarNuvem">Conectar</button></div>
+  <div><label for="senhaNuvem">Senha do backup</label><input id="senhaNuvem" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+  <div id="campoRepetir"><label for="repetirNuvem">Repita a senha</label><input id="repetirNuvem" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+  <div><label for="codigoNuvem">Código de acesso do GitHub (sem ele, este aparelho só recebe)</label><input id="codigoNuvem" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+  <p id="avisoNuvem" role="alert" hidden></p>
+  <div class="fileira"><button type="button" id="verSenha" aria-pressed="false">Mostrar senha</button><span class="cresce"></span><button type="button" id="fecharNuvem">Fechar</button><button class="azul" id="entrarNuvem">Conectar</button></div>
 </form></dialog>
 
 <dialog id="dVersao"><form method="dialog">
@@ -969,7 +971,7 @@ $('exportar').onclick = () => {
 // Uma base só, cifrada com a senha do usuário, num ramo do GitHub público. Cada aparelho lê, junta com a sua e grava.
 let NUVEM = 'https://api.github.com/repos/welbertalmeidasouza-sudo/app-musica';
 const RAMO = 'backup', ARQUIVO = 'base.amc', SENHA_MINIMA = 14;
-let esperaNuvem, erroNuvem = '', olhada = 0;
+let esperaNuvem, erroNuvem = '', olhada = 0, sincronizando = 0;
 
 async function pedirNuvem(caminho, codigo, opcoes = {}) {
   let r;
@@ -1001,14 +1003,13 @@ const agendarNuvem = () => {
   if (!nuvem) return;
   localStorage.nuvemPendente = Date.now();
   clearTimeout(esperaNuvem);
-  esperaNuvem = setTimeout(sincronizar, 20000);
+  esperaNuvem = setTimeout(sincronizar, 4000);
 };
-// Só mexe na base com a lista na tela: durante uma cifra, nada muda sozinho.
-const podeSincronizar = () => nuvem && !$('lista').hidden;
 
 function sincronizar() {
   clearTimeout(esperaNuvem);
-  if (!podeSincronizar()) return;
+  if (!nuvem) return;
+  sincronizando++;
   // Uma aba de cada vez.
   return navigator.locks.request('nuvem', async () => {
     try {
@@ -1021,9 +1022,10 @@ function sincronizar() {
     } catch (e) {
       console.warn('Backup na nuvem falhou', e);
       erroNuvem = e.name === 'OperationError' ? 'A senha do backup mudou ou o arquivo está danificado. Desconecte e conecte de novo.' : e.message;
-      if (e.passageiro) erroNuvem = ''; else olhada = Date.now();
+      if (e.passageiro) erroNuvem = '';
+      olhada = Date.now();
       return e.message;
-    } finally { desenharEstadoNuvem(); if (!$('lista').hidden) desenharLembrete(); }
+    } finally { sincronizando--; desenharEstadoNuvem(); if (!$('lista').hidden) desenharLembrete(); }
   });
 }
 async function umaSincronia() {
@@ -1032,12 +1034,13 @@ async function umaSincronia() {
   if (sha && sha === localStorage.nuvemVista && !pendente) { olhada = Date.now(); return; }
   if (!sha && !codigo) throw new Error('Ainda não há backup na nuvem, e este aparelho só recebe.');
   const deLa = sha ? await decifrar(await baixarDaNuvem(sha, codigo), chave) : { musicas: [], grupos: [], ordem: {}, gruposMudou: 0 };
-  if (!podeSincronizar()) throw Object.assign(new Error('A sincronização continua quando você voltar à lista.'), { passageiro: true });
   const daqui = baseLocal(), junta = juntar(daqui, deLa, Date.now());
   const antes = new Map(daqui.musicas.map(m => [m.id, retrato(m)]));
   const mudadas = junta.musicas.filter(m => antes.get(m.id) !== retrato(m));
   const mudouGrupos = JSON.stringify([grupos, ordem, gruposMudou]) !== JSON.stringify([junta.grupos, junta.ordem, junta.gruposMudou]);
-  if (mudadas.length || mudouGrupos) {
+  // Com uma cifra ou a edição aberta, só envia: o que veio de lá entra quando voltar pra lista.
+  const chegou = mudadas.length || mudouGrupos, aplicar = !$('lista').hidden;
+  if (chegou && aplicar) {
     await gravar((s, a) => {
       mudadas.forEach(m => s.put(m));
       a.put(junta.grupos, 'grupos'); a.put(junta.ordem, 'ordem'); a.put(junta.gruposMudou, 'gruposMudou');
@@ -1048,15 +1051,22 @@ async function umaSincronia() {
   }
   let vista = sha;
   if (codigo && (!sha || retratoDaBase(junta) !== retratoDaBase(deLa))) vista = await enviarPraNuvem(await cifrar(junta, chave, sal), sha, codigo);
-  localStorage.nuvemVista = vista;
+  if (chegou && !aplicar) delete localStorage.nuvemVista; else localStorage.nuvemVista = vista;
   // Se mudou algo durante o envio, continua pendente.
   if (localStorage.nuvemPendente === pendente) delete localStorage.nuvemPendente;
   localStorage.ultimaNuvem = olhada = Date.now();
   if (codigo) lembrarEm(30);
 }
-// Ao voltar pra lista ou pro app: na hora se há mudança daqui; senão, procura novidade a cada 5 minutos.
-const olharNuvem = () => { if (localStorage.nuvemPendente || Date.now() - olhada > 300000) sincronizar(); };
-document.addEventListener('visibilitychange', olharNuvem);
+// Mudança daqui vai na hora. Novidade dos outros é procurada a cada 15 s com a lista na tela;
+// sem código de acesso, a cada 3 min, porque o GitHub só deixa 60 consultas por hora.
+function olharNuvem() {
+  if (!nuvem || sincronizando) return;
+  const naLista = !$('lista').hidden, passou = Date.now() - olhada;
+  if (passou < 4000) return;
+  if (localStorage.nuvemPendente || (naLista && (!localStorage.nuvemVista || passou >= (nuvem.codigo ? 15000 : 180000)))) sincronizar();
+}
+setInterval(() => { if (document.visibilityState === 'visible') olharNuvem(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (localStorage.nuvemPendente && !sincronizando) sincronizar(); else olharNuvem(); });
 addEventListener('online', olharNuvem);
 
 function desenharEstadoNuvem() {
@@ -1083,10 +1093,18 @@ $('desligarNuvem').onclick = async () => {
   desenharEstadoNuvem(); desenharLembrete();
 };
 
+function mostrarSenha(sim) {
+  for (const c of ['senhaNuvem', 'repetirNuvem', 'codigoNuvem']) $(c).type = sim ? 'text' : 'password';
+  $('verSenha').textContent = sim ? 'Esconder senha' : 'Mostrar senha';
+  $('verSenha').setAttribute('aria-pressed', sim);
+}
+$('verSenha').onclick = () => mostrarSenha($('senhaNuvem').type === 'password');
+$('dNuvem').onclose = () => { $('fNuvem').reset(); mostrarSenha(false); };
+
 let shaNaNuvem; // undefined = ainda não há backup na nuvem
 $('conectarNuvem').onclick = async () => {
   $('fNuvem').reset();
-  $('campoRepetir').hidden = true;
+  $('campoRepetir').hidden = $('avisoNuvem').hidden = true;
   $('entrarNuvem').disabled = true;
   $('ajudaNuvem').textContent = 'Procurando o backup…';
   $('dNuvem').showModal();
@@ -1100,11 +1118,11 @@ $('fecharNuvem').onclick = () => $('dNuvem').close();
 $('fNuvem').onsubmit = async e => {
   e.preventDefault();
   const senha = $('senhaNuvem').value, codigo = $('codigoNuvem').value.trim();
-  const avisar = t => { $('ajudaNuvem').textContent = t; };
+  const avisar = (t, campo) => { $('avisoNuvem').textContent = t; $('avisoNuvem').hidden = false; $('avisoNuvem').scrollIntoView({ block: 'nearest' }); if (campo) $(campo).focus(); };
   if (!shaNaNuvem) {
-    if (senha.length < SENHA_MINIMA) return avisar(`Use pelo menos ${SENHA_MINIMA} caracteres. Quatro ou cinco palavras sem relação funcionam bem.`);
-    if (senha !== $('repetirNuvem').value) return avisar('As duas senhas estão diferentes.');
-    if (!codigo) return avisar('Para criar o backup, este aparelho precisa do código de acesso do GitHub.');
+    if (senha.length < SENHA_MINIMA) return avisar(`Use pelo menos ${SENHA_MINIMA} caracteres. Quatro ou cinco palavras sem relação funcionam bem.`, 'senhaNuvem');
+    if (senha !== $('repetirNuvem').value) return avisar('As duas senhas estão diferentes. Toque em Mostrar senha para conferir.', 'repetirNuvem');
+    if (!codigo) return avisar('Falta colar o código de acesso do GitHub. Sem ele, não dá para criar o backup.', 'codigoNuvem');
   }
   $('entrarNuvem').disabled = true;
   avisar('Conferindo…');
@@ -1119,9 +1137,8 @@ $('fNuvem').onsubmit = async e => {
     localStorage.nuvemPendente = Date.now();
   } catch (erro) {
     $('entrarNuvem').disabled = false;
-    return avisar(erro.name === 'OperationError' ? 'Senha errada. Confira e tente de novo.' : erro.message);
+    return avisar(erro.name === 'OperationError' ? 'Senha errada. Toque em Mostrar senha para conferir.' : erro.message);
   }
-  $('fNuvem').reset();
   $('dNuvem').close();
   $('sincronizarAgora').onclick();
 };
