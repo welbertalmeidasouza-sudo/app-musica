@@ -20,26 +20,6 @@
     fetch(this.href).then(r => r.text()).then(t => AppNativo.exportar(this.download, t));
   };
 
-  // Pasta do backup automático
-  class Pasta {
-    constructor(name) { this.name = name; }
-    async queryPermission() { return AppNativo.pastaLiberada() ? 'granted' : 'denied'; }
-    async requestPermission() { return await escolher().then(() => 'granted', () => 'denied'); }
-    async getFileHandle(nome) {
-      let texto = '';
-      return { createWritable: async () => ({
-        write: async t => { texto = t; },
-        close: async () => { if (!AppNativo.gravarNaPasta(nome, texto)) throw new Error('não gravou na pasta'); },
-      }) };
-    }
-  }
-  const escolher = () => new Promise((ok, falha) => {
-    window.pastaEscolhida = nome => nome ? ok(new Pasta(nome)) : falha(new Error('cancelado'));
-    AppNativo.escolherPasta();
-  });
-  window.showDirectoryPicker = escolher;
-  window.reabrirPasta = p => new Pasta(p.name);
-
   // Botão voltar do Android. Devolve false na tela inicial, e aí o app sai.
   window.aoVoltar = () => {
     const janela = [...document.querySelectorAll('dialog[open]')].at(-1);

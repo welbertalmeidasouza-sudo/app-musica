@@ -268,5 +268,68 @@ function posicoes(acorde) {
   return lista;
 }
 
+/* ---------- uma base para vários aparelhos ---------- */
+const retrato = m => JSON.stringify(m, Object.keys(m).sort());
+const retratoDaBase = b => JSON.stringify([b.musicas.map(retrato), b.grupos, b.ordem]);
+
+// Junta duas bases: em cada música vale a mudança mais nova. O resultado é o mesmo em qualquer aparelho e em qualquer ordem.
+function juntar(a, b, agora) {
+  const vence = (x, y) => (x.mudou || 0) !== (y.mudou || 0) ? (x.mudou || 0) > (y.mudou || 0)
+    : !!x.apagada !== !!y.apagada ? !!x.apagada : retrato(x) >= retrato(y);
+  const todas = new Map();
+  for (const m of [...a.musicas, ...b.musicas]) {
+    const outra = todas.get(m.id);
+    if (!outra) { todas.set(m.id, m); continue; }
+    const v = vence(m, outra) ? m : outra, aberta = Math.max(m.aberta || 0, outra.aberta || 0);
+    todas.set(m.id, v.apagada || (v.aberta || 0) === aberta ? v : { ...v, aberta });
+  }
+  // A mesma cifra importada em dois aparelhos: fica uma, a outra vai pra lixeira.
+  const porLink = new Map();
+  for (const m of [...todas.values()].sort((x, y) => x.id < y.id ? -1 : 1)) {
+    if (m.excluida || !m.link) continue;
+    const outra = porLink.get(m.link);
+    if (!outra) { porLink.set(m.link, m); continue; }
+    const fica = vence(m, outra) ? m : outra, sai = fica === m ? outra : m;
+    const unida = { ...fica, grupos: [...new Set([...fica.grupos, ...sai.grupos])], mudou: agora };
+    todas.set(fica.id, unida); porLink.set(m.link, unida);
+    todas.set(sai.id, { ...sai, excluida: agora, mudou: agora });
+  }
+  const musicas = [...todas.values()].sort((x, y) => x.id < y.id ? -1 : 1);
+  const [ga, gb] = [a.gruposMudou || 0, b.gruposMudou || 0];
+  const textoGrupos = x => JSON.stringify([x.grupos, x.ordem]);
+  const [novo, velho] = (ga !== gb ? ga > gb : textoGrupos(a) >= textoGrupos(b)) ? [a, b] : [b, a];
+  // Grupo que ainda tem música não some, mesmo que tenha sido criado no outro aparelho.
+  const grupos = [...new Set([...novo.grupos, ...(ga === gb ? velho.grupos : []), ...musicas.filter(m => !m.excluida).flatMap(m => m.grupos)])];
+  const ordens = { ...velho.ordem, ...novo.ordem };
+  const ordem = Object.fromEntries(grupos.filter(g => Object.hasOwn(ordens, g)).map(g => [g, ordens[g]]));
+  return { musicas, grupos, ordem, gruposMudou: Math.max(ga, gb) };
+}
+
+/* ---------- criptografia ---------- */
+// Arquivo: "AMC1" + sal (16 bytes) + iv (12 bytes) + base compactada e cifrada com AES-256-GCM.
+const MARCA = new TextEncoder().encode('AMC1');
+const compactar = (dados, Fluxo) => new Response(new Blob([dados]).stream().pipeThrough(new Fluxo('gzip'))).arrayBuffer();
+
+async function chaveDaSenha(senha, sal) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha.normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+  // O arquivo é público: um milhão de voltas deixa cada tentativa de adivinhar a senha bem lenta.
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: 1_000_000 }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function cifrar(base, chave, sal) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const claro = await compactar(JSON.stringify(base), CompressionStream);
+  const cifrado = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: MARCA }, chave, claro);
+  return new Uint8Array(await new Blob([MARCA, sal, iv, cifrado]).arrayBuffer());
+}
+function salDoArquivo(bytes) {
+  if (bytes.length < 48 || MARCA.some((b, i) => bytes[i] !== b)) throw new Error('arquivo de backup inválido');
+  return bytes.slice(4, 20);
+}
+async function decifrar(bytes, chave) {
+  salDoArquivo(bytes);
+  const claro = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(20, 32), additionalData: MARCA }, chave, bytes.slice(32));
+  return JSON.parse(new TextDecoder().decode(await compactar(claro, DecompressionStream)));
+}
+
 if (typeof module !== 'undefined')
-  module.exports = { acordesDaLinha, nomeDoTom, transporTexto, adivinharTom, montarBlocos, quebrar, indexar, pontuar, semTablatura, trecho, notasDoAcorde, posicoes };
+  module.exports = { acordesDaLinha, nomeDoTom, transporTexto, adivinharTom, montarBlocos, quebrar, indexar, pontuar, semTablatura, trecho, notasDoAcorde, posicoes, juntar, retratoDaBase, chaveDaSenha, cifrar, decifrar, salDoArquivo };

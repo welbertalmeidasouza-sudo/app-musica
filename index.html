@@ -211,9 +211,18 @@ dialog form{display:flex;flex-direction:column;gap:14px}
   <h1>Backup</h1>
   <div class="fileira"><button type="button" id="exportar">Exportar base</button><button type="button" id="importarBase">Importar base</button></div>
   <input id="arquivo" type="file" accept=".json,application/json" hidden>
-  <h2>Backup automático</h2>
-  <p id="estadoPasta" style="margin:0"></p>
-  <div class="fileira"><button type="button" id="escolherPasta">Escolher pasta</button><button type="button" id="desligarPasta">Desligar</button><span class="cresce"></span><button class="forte">Fechar</button></div>
+  <h2>Backup na nuvem, com senha</h2>
+  <p id="estadoNuvem" style="margin:0" role="status"></p>
+  <div class="fileira"><button type="button" class="azul" id="conectarNuvem">Conectar</button><button type="button" class="azul" id="sincronizarAgora">Sincronizar agora</button><button type="button" id="desligarNuvem">Desconectar este aparelho</button><span class="cresce"></span><button class="forte">Fechar</button></div>
+</form></dialog>
+
+<dialog id="dNuvem"><form method="dialog" id="fNuvem">
+  <h1>Conectar à nuvem</h1>
+  <p id="ajudaNuvem" style="margin:0" role="status"></p>
+  <div><label for="senhaNuvem">Senha do backup</label><input id="senhaNuvem" type="password" autocomplete="off"></div>
+  <div id="campoRepetir"><label for="repetirNuvem">Repita a senha</label><input id="repetirNuvem" type="password" autocomplete="off"></div>
+  <div><label for="codigoNuvem">Código de acesso do GitHub (sem ele, este aparelho só recebe)</label><input id="codigoNuvem" type="password" autocomplete="off"></div>
+  <div class="fileira"><span class="cresce"></span><button type="button" id="fecharNuvem">Fechar</button><button class="azul" id="entrarNuvem">Conectar</button></div>
 </form></dialog>
 
 <dialog id="dVersao"><form method="dialog">
@@ -252,7 +261,7 @@ const el = (tag, props = {}, ...filhos) => {
 
 /* ---------- banco no tablet ---------- */
 const DIA = 86400000;
-let banco, musicas = new Map(), lixeira = new Map(), grupos = [], ordem = {}, pasta = null, indices = new Map();
+let banco, musicas = new Map(), lixeira = new Map(), grupos = [], ordem = {}, gruposMudou = 0, apagadas = new Map(), nuvem = null, indices = new Map();
 const canal = new BroadcastChannel('app-musica');
 
 const pedir = req => new Promise((ok, falha) => { req.onsuccess = () => ok(req.result); req.onerror = () => falha(req.error); });
@@ -269,30 +278,37 @@ async function abrirBanco() {
   const vencidas = [...lixeira.values()].filter(m => Date.now() - m.excluida > 30 * DIA);
   if (vencidas.length) {
     vencidas.forEach(m => lixeira.delete(m.id));
-    await gravar(s => vencidas.forEach(m => s.delete(m.id)));
+    // Sobra só a marca de apagada, senão outro aparelho traria a música de volta.
+    await gravar(s => vencidas.forEach(m => { const marca = { id: m.id, excluida: m.excluida, mudou: m.mudou, apagada: true }; apagadas.set(m.id, marca); s.put(marca); }), true);
   }
 }
 
 async function carregar() {
   const t = banco.transaction(['musicas', 'ajustes']);
   const a = t.objectStore('ajustes');
-  const [todas, g, o, p] = await Promise.all([pedir(t.objectStore('musicas').getAll()), pedir(a.get('grupos')), pedir(a.get('ordem')), pedir(a.get('pasta'))]);
+  const [todas, g, o, gm, n] = await Promise.all([pedir(t.objectStore('musicas').getAll()), pedir(a.get('grupos')), pedir(a.get('ordem')), pedir(a.get('gruposMudou')), pedir(a.get('nuvem'))]);
   musicas = new Map(todas.filter(m => !m.excluida).map(m => [m.id, m]));
-  lixeira = new Map(todas.filter(m => m.excluida).map(m => [m.id, m]));
-  grupos = g || []; ordem = o || {}; pasta = p ? window.reabrirPasta?.(p) ?? p : null; // reabrirPasta: só no app Android
+  lixeira = new Map(todas.filter(m => m.excluida && !m.apagada).map(m => [m.id, m]));
+  apagadas = new Map(todas.filter(m => m.apagada).map(m => [m.id, m]));
+  grupos = g || []; ordem = o || {}; gruposMudou = gm || 0; nuvem = n || null;
   indices.clear();
 }
 
 // Toda gravação passa aqui; se falhar, o usuário fica sabendo.
-function gravar(fazer) {
+// A hora da mudança diz qual aparelho vale na nuvem; semMarcar é pra gravação que não é mudança do usuário.
+function gravar(fazer, semMarcar) {
   return new Promise((ok, falha) => {
     const t = banco.transaction(['musicas', 'ajustes'], 'readwrite');
-    fazer(t.objectStore('musicas'), t.objectStore('ajustes'));
-    t.oncomplete = () => { canal.postMessage('mudou'); agendarBackup(); ok(); };
+    const s = t.objectStore('musicas'), a = t.objectStore('ajustes'), agora = Date.now();
+    if (semMarcar) fazer(s, a);
+    else fazer({ put: m => { m.mudou = agora; s.put(m); } }, {
+      put: (v, chave) => { a.put(v, chave); if (chave === 'grupos') { gruposMudou = agora; a.put(agora, 'gruposMudou'); } },
+    });
+    t.oncomplete = () => { canal.postMessage('mudou'); if (!semMarcar) agendarNuvem(); ok(); };
     t.onerror = t.onabort = () => { alert('Não consegui salvar no tablet: ' + (t.error?.message || 'erro')); falha(t.error); };
   });
 }
-const salvarMusica = m => { musicas.set(m.id, m); indices.delete(m.id); return gravar(s => s.put(m)); };
+const salvarMusica = (m, semMarcar) => { musicas.set(m.id, m); indices.delete(m.id); return gravar(s => s.put(m), semMarcar); };
 const salvarGrupos = () => gravar((_, a) => { a.put(grupos, 'grupos'); a.put(ordem, 'ordem'); });
 
 canal.onmessage = async () => { await carregar(); if (!$('lista').hidden) desenharLista(); };
@@ -324,7 +340,7 @@ async function navegar() {
   mostrar('lista');
   desenharLista();
 }
-addEventListener('hashchange', navegar);
+addEventListener('hashchange', async () => { await navegar(); olharNuvem(); });
 // trocar: a edição sai do histórico, senão o "voltar" do Android cairia nela de novo.
 const irPara = (hash, trocar) => { if (location.hash === hash) navegar(); else if (trocar) location.replace(hash); else location.hash = hash; };
 
@@ -633,7 +649,7 @@ function abrirCifra() {
   mostrar('cifra');
   desenharCifra();
   $('texto').scrollTop = 0;
-  if (musicas.has(atual.id)) ajustar({ aberta: Date.now() });
+  if (musicas.has(atual.id)) { atual = { ...atual, aberta: Date.now() }; salvarMusica(atual, true); redesenhar(); } // abrir não é mudança: não vale contra outro aparelho
 }
 
 const medidor = document.createElement('canvas').getContext('2d');
@@ -949,67 +965,174 @@ $('exportar').onclick = () => {
   desenharLembrete();
 };
 
-// Backup automático: um arquivo por dia de uso, na pasta que o usuário escolheu.
-let pastaLiberada = false, esperaBackup;
-const agendarBackup = () => {
-  if (!pasta) return;
-  localStorage.backupPendente = 1;
-  clearTimeout(esperaBackup);
-  esperaBackup = setTimeout(backupNaPasta, 5000);
-};
-async function verPasta(perguntar) {
-  const modo = { mode: 'readwrite' };
-  pastaLiberada = !!pasta && (await pasta.queryPermission(modo) === 'granted' || (perguntar && await pasta.requestPermission(modo) === 'granted'));
-  return pastaLiberada;
-}
-async function backupNaPasta() {
-  clearTimeout(esperaBackup);
-  // Base vazia nunca vai por cima de um backup bom.
-  if (!pasta || !musicas.size || !localStorage.backupPendente) return;
-  try {
-    if (!await verPasta(false)) return;
-    const arquivo = await (await pasta.getFileHandle(nomeBackup(), { create: true })).createWritable();
-    await arquivo.write(dadosBackup());
-    await arquivo.close();
-    delete localStorage.backupPendente;
-    localStorage.ultimoBackup = Date.now();
-    lembrarEm(30);
-  } catch (e) { pastaLiberada = false; console.warn('Backup automático falhou', e); }
-  finally { if (!$('lista').hidden) desenharLembrete(); }
-}
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') backupNaPasta(); });
+/* ---------- backup na nuvem ---------- */
+// Uma base só, cifrada com a senha do usuário, num ramo do GitHub público. Cada aparelho lê, junta com a sua e grava.
+let NUVEM = 'https://api.github.com/repos/welbertalmeidasouza-sudo/app-musica';
+const RAMO = 'backup', ARQUIVO = 'base.amc', SENHA_MINIMA = 14;
+let esperaNuvem, erroNuvem = '', olhada = 0;
 
-function desenharEstadoPasta() {
-  const temApoio = 'showDirectoryPicker' in window;
-  $('escolherPasta').hidden = !temApoio;
-  $('desligarPasta').hidden = !pasta;
-  $('estadoPasta').textContent = !temApoio ? 'Este navegador não permite. Use Exportar base; o app lembra você todo mês.'
-    : !pasta ? 'Desligado. Escolha uma pasta, de preferência no Drive, e o app grava nela sozinho.'
-    : `Ligado na pasta "${pasta.name}".` + (+localStorage.ultimoBackup ? ' Último: ' + new Date(+localStorage.ultimoBackup).toLocaleString('pt-BR') + '.' : '');
+async function pedirNuvem(caminho, codigo, opcoes = {}) {
+  let r;
+  try {
+    r = await fetch(NUVEM + caminho, { cache: 'no-store', signal: AbortSignal.timeout(60000), ...opcoes,
+      headers: { Accept: 'application/vnd.github+json', ...opcoes.headers, ...(codigo && { Authorization: 'Bearer ' + codigo }) } });
+  } catch { throw Object.assign(new Error('Sem internet agora. O app tenta de novo depois.'), { passageiro: true }); }
+  if (r.ok) return r;
+  throw Object.assign(new Error(r.status === 401 ? 'O código de acesso venceu ou está errado. Desconecte e conecte com um código novo.'
+    : [403, 429].includes(r.status) && opcoes.method !== 'PUT' ? 'O GitHub pediu para esperar um pouco. O app tenta de novo depois.'
+    : [403, 404].includes(r.status) && opcoes.method === 'PUT' ? 'O código de acesso não permite gravar. Crie outro com a permissão "Contents: Read and write".'
+    : 'O GitHub respondeu com erro ' + r.status + '.'), { status: r.status, passageiro: r.status === 429 || r.status >= 500 || (r.status === 403 && opcoes.method !== 'PUT') });
 }
-$('abrirBackup').onclick = () => { desenharEstadoPasta(); $('dBackup').showModal(); };
-$('escolherPasta').onclick = async () => {
-  let nova;
-  try { nova = await showDirectoryPicker({ mode: 'readwrite' }); } catch { return; }
-  pasta = nova;
-  await gravar((_, a) => a.put(pasta, 'pasta'));
-  await backupNaPasta();
-  desenharEstadoPasta();
+async function versaoDaNuvem(codigo) {
+  const itens = await (await pedirNuvem(`/contents/?ref=${RAMO}`, codigo)).json();
+  return itens.find(x => x.name === ARQUIVO)?.sha;
+}
+const baixarDaNuvem = async (sha, codigo) =>
+  new Uint8Array(await (await pedirNuvem('/git/blobs/' + sha, codigo, { headers: { Accept: 'application/vnd.github.raw' } })).arrayBuffer());
+async function enviarPraNuvem(bytes, sha, codigo) {
+  let texto = '';
+  for (let i = 0; i < bytes.length; i += 8192) texto += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  const r = await pedirNuvem('/contents/' + ARQUIVO, codigo, { method: 'PUT', body: JSON.stringify({ message: 'Backup', branch: RAMO, content: btoa(texto), sha }) });
+  return (await r.json()).content.sha;
+}
+
+const baseLocal = () => ({ musicas: [...musicas.values(), ...lixeira.values(), ...apagadas.values()], grupos, ordem, gruposMudou });
+const agendarNuvem = () => {
+  if (!nuvem) return;
+  localStorage.nuvemPendente = Date.now();
+  clearTimeout(esperaNuvem);
+  esperaNuvem = setTimeout(sincronizar, 20000);
 };
-$('desligarPasta').onclick = async () => {
-  pasta = null; pastaLiberada = false;
-  delete localStorage.backupPendente;
-  await gravar((_, a) => a.delete('pasta'));
-  desenharEstadoPasta(); desenharLembrete();
+// Só mexe na base com a lista na tela: durante uma cifra, nada muda sozinho.
+const podeSincronizar = () => nuvem && !$('lista').hidden;
+
+function sincronizar() {
+  clearTimeout(esperaNuvem);
+  if (!podeSincronizar()) return;
+  // Uma aba de cada vez.
+  return navigator.locks.request('nuvem', async () => {
+    try {
+      for (let tentativa = 0; ; tentativa++) {
+        try { await umaSincronia(); break; }
+        // 409/422: outro aparelho gravou no meio. Lê de novo e junta.
+        catch (e) { if (![409, 422].includes(e.status) || tentativa === 4) throw e; }
+      }
+      erroNuvem = '';
+    } catch (e) {
+      console.warn('Backup na nuvem falhou', e);
+      erroNuvem = e.name === 'OperationError' ? 'A senha do backup mudou ou o arquivo está danificado. Desconecte e conecte de novo.' : e.message;
+      if (e.passageiro) erroNuvem = ''; else olhada = Date.now();
+      return e.message;
+    } finally { desenharEstadoNuvem(); if (!$('lista').hidden) desenharLembrete(); }
+  });
+}
+async function umaSincronia() {
+  const { codigo, chave, sal } = nuvem, pendente = localStorage.nuvemPendente;
+  const sha = await versaoDaNuvem(codigo);
+  if (sha && sha === localStorage.nuvemVista && !pendente) { olhada = Date.now(); return; }
+  if (!sha && !codigo) throw new Error('Ainda não há backup na nuvem, e este aparelho só recebe.');
+  const deLa = sha ? await decifrar(await baixarDaNuvem(sha, codigo), chave) : { musicas: [], grupos: [], ordem: {}, gruposMudou: 0 };
+  if (!podeSincronizar()) throw Object.assign(new Error('A sincronização continua quando você voltar à lista.'), { passageiro: true });
+  const daqui = baseLocal(), junta = juntar(daqui, deLa, Date.now());
+  const antes = new Map(daqui.musicas.map(m => [m.id, retrato(m)]));
+  const mudadas = junta.musicas.filter(m => antes.get(m.id) !== retrato(m));
+  const mudouGrupos = JSON.stringify([grupos, ordem, gruposMudou]) !== JSON.stringify([junta.grupos, junta.ordem, junta.gruposMudou]);
+  if (mudadas.length || mudouGrupos) {
+    await gravar((s, a) => {
+      mudadas.forEach(m => s.put(m));
+      a.put(junta.grupos, 'grupos'); a.put(junta.ordem, 'ordem'); a.put(junta.gruposMudou, 'gruposMudou');
+    }, true);
+    await carregar();
+    if (filtro && !grupos.includes(filtro)) filtro = null;
+    if (!$('lista').hidden) desenharLista();
+  }
+  let vista = sha;
+  if (codigo && (!sha || retratoDaBase(junta) !== retratoDaBase(deLa))) vista = await enviarPraNuvem(await cifrar(junta, chave, sal), sha, codigo);
+  localStorage.nuvemVista = vista;
+  // Se mudou algo durante o envio, continua pendente.
+  if (localStorage.nuvemPendente === pendente) delete localStorage.nuvemPendente;
+  localStorage.ultimaNuvem = olhada = Date.now();
+  if (codigo) lembrarEm(30);
+}
+// Ao voltar pra lista ou pro app: na hora se há mudança daqui; senão, procura novidade a cada 5 minutos.
+const olharNuvem = () => { if (localStorage.nuvemPendente || Date.now() - olhada > 300000) sincronizar(); };
+document.addEventListener('visibilitychange', olharNuvem);
+addEventListener('online', olharNuvem);
+
+function desenharEstadoNuvem() {
+  $('conectarNuvem').hidden = !!nuvem;
+  $('sincronizarAgora').hidden = $('desligarNuvem').hidden = !nuvem;
+  $('estadoNuvem').textContent = !nuvem ? 'Desligado. Todos os aparelhos conectados usam a mesma base, guardada com senha.'
+    : erroNuvem || (nuvem.codigo ? 'Conectado.' : 'Conectado, só para receber.')
+      + (+localStorage.ultimaNuvem ? ' Último: ' + new Date(+localStorage.ultimaNuvem).toLocaleString('pt-BR') + '.' : '')
+      + (localStorage.nuvemPendente && nuvem.codigo ? ' Há mudanças para enviar.' : '');
+}
+$('abrirBackup').onclick = () => { desenharEstadoNuvem(); $('dBackup').showModal(); };
+$('sincronizarAgora').onclick = async () => {
+  $('sincronizarAgora').disabled = true;
+  $('estadoNuvem').textContent = 'Sincronizando…';
+  const erro = await sincronizar();
+  if (erro) $('estadoNuvem').textContent = erro;
+  $('sincronizarAgora').disabled = false;
+};
+$('desligarNuvem').onclick = async () => {
+  if (!confirm('Desconectar este aparelho? As músicas ficam aqui e na nuvem, mas este aparelho para de enviar e receber.')) return;
+  await gravar((_, a) => a.delete('nuvem'), true);
+  nuvem = null; erroNuvem = '';
+  for (const k of ['nuvemVista', 'nuvemPendente', 'ultimaNuvem']) delete localStorage[k];
+  desenharEstadoNuvem(); desenharLembrete();
+};
+
+let shaNaNuvem; // undefined = ainda não há backup na nuvem
+$('conectarNuvem').onclick = async () => {
+  $('fNuvem').reset();
+  $('campoRepetir').hidden = true;
+  $('entrarNuvem').disabled = true;
+  $('ajudaNuvem').textContent = 'Procurando o backup…';
+  $('dNuvem').showModal();
+  try { shaNaNuvem = await versaoDaNuvem(); } catch (e) { $('ajudaNuvem').textContent = e.message; return; }
+  $('campoRepetir').hidden = !!shaNaNuvem;
+  $('entrarNuvem').disabled = false;
+  $('ajudaNuvem').textContent = shaNaNuvem ? 'Já existe um backup. Digite a senha dele: as músicas de lá e as daqui serão juntadas.'
+    : `Crie a senha do backup, com pelo menos ${SENHA_MINIMA} caracteres. O arquivo fica público, embaralhado: use 4 ou 5 palavras sem relação entre si. Anote a senha: sem ela não há como recuperar.`;
+};
+$('fecharNuvem').onclick = () => $('dNuvem').close();
+$('fNuvem').onsubmit = async e => {
+  e.preventDefault();
+  const senha = $('senhaNuvem').value, codigo = $('codigoNuvem').value.trim();
+  const avisar = t => { $('ajudaNuvem').textContent = t; };
+  if (!shaNaNuvem) {
+    if (senha.length < SENHA_MINIMA) return avisar(`Use pelo menos ${SENHA_MINIMA} caracteres. Quatro ou cinco palavras sem relação funcionam bem.`);
+    if (senha !== $('repetirNuvem').value) return avisar('As duas senhas estão diferentes.');
+    if (!codigo) return avisar('Para criar o backup, este aparelho precisa do código de acesso do GitHub.');
+  }
+  $('entrarNuvem').disabled = true;
+  avisar('Conferindo…');
+  try {
+    const bytes = shaNaNuvem && await baixarDaNuvem(shaNaNuvem, codigo);
+    const sal = bytes ? salDoArquivo(bytes) : crypto.getRandomValues(new Uint8Array(16));
+    const chave = await chaveDaSenha(senha, sal);
+    if (bytes) await decifrar(bytes, chave);
+    const nova = { chave, sal, codigo }; // a senha não é guardada, só a chave, que o navegador não deixa copiar
+    await gravar((_, a) => a.put(nova, 'nuvem'), true);
+    nuvem = nova;
+    localStorage.nuvemPendente = Date.now();
+  } catch (erro) {
+    $('entrarNuvem').disabled = false;
+    return avisar(erro.name === 'OperationError' ? 'Senha errada. Confira e tente de novo.' : erro.message);
+  }
+  $('fNuvem').reset();
+  $('dNuvem').close();
+  $('sincronizarAgora').onclick();
 };
 
 function desenharLembrete() {
   if (musicas.size && !localStorage.lembrete) lembrarEm(7);
-  const pausado = pasta && !pastaLiberada, venceu = musicas.size && Date.now() > +localStorage.lembrete;
-  $('lembrete').hidden = !pausado && !venceu;
-  if (pausado) $('lembrete').replaceChildren(
-    el('span', { className: 'cresce', textContent: `O backup automático na pasta "${pasta.name}" está pausado.` }),
-    el('button', { textContent: 'Reativar', onclick: async () => { if (await verPasta(true)) { localStorage.backupPendente = 1; await backupNaPasta(); } desenharLembrete(); } }));
+  const parou = nuvem && erroNuvem, venceu = musicas.size && Date.now() > +localStorage.lembrete;
+  $('lembrete').hidden = !parou && !venceu;
+  if (parou) $('lembrete').replaceChildren(
+    el('span', { className: 'cresce', textContent: 'O backup na nuvem parou. ' + erroNuvem }),
+    el('button', { textContent: 'Ver', onclick: () => $('abrirBackup').click() }));
   else if (venceu) $('lembrete').replaceChildren(
     el('span', { className: 'cresce', textContent: 'Faz tempo que você não guarda uma cópia das músicas.' }),
     el('button', { textContent: 'Exportar agora', onclick: () => $('exportar').click() }),
@@ -1041,7 +1164,7 @@ window.respostaAtualizacao = r => {
     invalida: 'O arquivo baixado não é confiável ou veio incompleto. Nada foi alterado.',
   }[r] || 'Não consegui procurar. Confira a internet e tente de novo.';
 };
-$('usarVersao').onclick = async () => { await backupNaPasta(); AppNativo.usarNova(); };
+$('usarVersao').onclick = async () => { await sincronizar(); AppNativo.usarNova(); };
 $('voltarVersao').onclick = () => { if (confirm('Voltar à versão anterior do app? Suas músicas continuam salvas.')) AppNativo.voltarVersao(); };
 
 /* ---------- lixeira ---------- */
@@ -1113,7 +1236,7 @@ $('arquivo').onchange = async () => {
 
 /* ---------- início ---------- */
 $('busca').value = sessionStorage.busca || '';
-abrirBanco().then(async () => { await verPasta(false).catch(() => {}); backupNaPasta(); await navegar(); window.AppNativo?.abriuBem?.(); if ($('busca').value.trim().length >= 3) buscarNosSites(); }, e => { document.body.textContent = 'Não consegui abrir o banco de músicas: ' + e.message; });
+abrirBanco().then(async () => { await navegar(); olharNuvem(); window.AppNativo?.abriuBem?.(); if ($('busca').value.trim().length >= 3) buscarNosSites(); }, e => { document.body.textContent = 'Não consegui abrir o banco de músicas: ' + e.message; });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Sem modo offline', e));
 </script>
 </body>

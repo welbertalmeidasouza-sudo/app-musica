@@ -61,4 +61,28 @@ for (const [nome, forma] of Object.entries(formas)) eq([nome, m.posicoes(nome)[0
 eq(m.notasDoAcorde('G7(b9)').notas.sort((a, b) => a - b), [0, 1, 4, 7, 10]);
 eq(m.notasDoAcorde('Bm7(b5)').notas.sort((a, b) => a - b), [0, 3, 6, 10]);
 
-console.log('Tudo certo');
+// Uma base, vários aparelhos
+const mus = (id, mudou, resto) => ({ id, titulo: id, mudou, grupos: [], link: '', aberta: 0, ...resto });
+const base = (musicas, grupos = [], gruposMudou = 0, ordem = {}) => ({ musicas, grupos, ordem, gruposMudou });
+const igual = (a, b) => { const x = m.juntar(a, b, 99); eq(x, m.juntar(b, a, 99)); eq(m.juntar(x, a, 99), x); return x; };
+eq(igual(base([mus('a', 5, { passos: 2 })]), base([mus('a', 3, { passos: 1, aberta: 9 }), mus('b', 1)])).musicas, [mus('a', 5, { passos: 2, aberta: 9 }), mus('b', 1)]);
+eq(igual(base([mus('a', 5, { excluida: 5 })]), base([mus('a', 3)])).musicas[0].excluida, 5);
+eq(igual(base([mus('a', 5, { excluida: 5 })]), base([mus('a', 6)])).musicas[0].excluida, undefined);
+eq(igual(base([{ id: 'a', mudou: 5, excluida: 5, apagada: true }]), base([mus('a', 5, { excluida: 5 })])).musicas[0].apagada, true);
+igual(base([mus('a', undefined, { passos: 1 })]), base([mus('a', undefined, { passos: 2 })]));
+const dupla = igual(base([mus('a', 1, { link: 'x', grupos: ['G'] })], ['G'], 1), base([mus('b', 2, { link: 'x', grupos: ['H'] })], ['H'], 2));
+eq(dupla.musicas.map(x => [x.id, x.excluida, x.grupos]), [['a', 99, ['G']], ['b', undefined, ['H', 'G']]]);
+eq(dupla.grupos, ['H', 'G']);
+eq(igual(base([], ['A', 'B'], 1), base([], ['A'], 2)).grupos, ['A']);
+
+(async () => {
+  const sal = crypto.getRandomValues(new Uint8Array(16)), b = base([mus('a', 1, { texto: 'Violão ção' })], ['G']);
+  const chave = await m.chaveDaSenha('uma senha comprida', sal), arq = await m.cifrar(b, chave, sal);
+  eq(await m.decifrar(arq, await m.chaveDaSenha('uma senha comprida', m.salDoArquivo(arq))), b);
+  assert(!Buffer.from(arq).includes('Viol'));
+  await assert.rejects(async () => m.decifrar(arq, await m.chaveDaSenha('outra senha', sal)));
+  arq[60] ^= 1;
+  await assert.rejects(m.decifrar(arq, chave));
+  assert.throws(() => m.salDoArquivo(new Uint8Array(3)));
+  console.log('Tudo certo');
+})();
